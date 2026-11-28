@@ -24,8 +24,8 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 
 ## The architecture, box by box
 
-This project follows the "one architecture for every testing agent" diagram by Sreenidhi Rajakrishnan
-(shared on LinkedIn): one shared loop, different testing roles. Each box is a package:
+This project follows a common reference architecture for testing agents: one shared loop, different testing
+roles (requirements, test design, execution, failure triage). Each box is a package:
 
 | Diagram box | Code | What it does here |
 |---|---|---|
