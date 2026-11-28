@@ -1,0 +1,10 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- Browser suite (mvnw test -Dsuite=ui [-Dbrowser=firefox]): the app's pages and the agent's UI tool. -->
+<suite name="ui" verbose="1">
+    <test name="ui">
+        <classes>
+            <class name="com.niranjankagri.testingagent.app.TicketDeskUiTest"/>
+            <class name="com.niranjankagri.testingagent.agent.ReferenceUiRunTest"/>
+        </classes>
+    </test>
+</suite>

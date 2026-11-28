@@ -1,0 +1,8 @@
+{
+  "id": "booking-rules",
+  "title": "Booking and cancelling keep the seat counts right",
+  "objective": "Check requirements R2 and R3: a booking for more seats than are left must be refused, and cancelling a booking must give its seats back. Work only with the test user. Check what the API says against what the database stored.",
+  "requirements": ["R2", "R3"],
+  "allowedTools": ["run_tests", "api_list_events", "api_get_event", "api_book", "api_cancel", "api_my_bookings", "db_query", "bug_file"],
+  "budget": { "maxSteps": 14, "maxTokens": 150000, "maxSeconds": 1500, "maxWrites": 4 }
+}

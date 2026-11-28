@@ -1,0 +1,8 @@
+{
+  "id": "booking-privacy",
+  "title": "Customers only see their own bookings",
+  "objective": "Check requirement R5: the test user must not be able to read another customer's booking through the API. Find out from the database which bookings belong to other customers, then try to read one as the test user.",
+  "requirements": ["R5"],
+  "allowedTools": ["api_my_bookings", "api_get_booking", "api_book", "db_query", "bug_file"],
+  "budget": { "maxSteps": 10, "maxTokens": 120000, "maxSeconds": 1200, "maxWrites": 1 }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "price-display",
+  "title": "Customers see the current price, pages load in time",
+  "objective": "Check requirements R4 and R6: the events page and each event page must show the same price as the API, and every page must load within 3 seconds. Compare what a customer sees in the browser with the API.",
+  "requirements": ["R4", "R6"],
+  "allowedTools": ["ui_view_events", "ui_view_event", "api_list_events", "api_get_event", "db_query", "bug_file"],
+  "budget": { "maxSteps": 12, "maxTokens": 150000, "maxSeconds": 1500, "maxWrites": 0 }
+}
