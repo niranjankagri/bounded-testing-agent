@@ -1,0 +1,23 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- Default suite (mvnw test): no model and no browser. App rules, guardrails, MCP server, reference runs. -->
+<suite name="unit" verbose="1">
+    <test name="app">
+        <classes>
+            <class name="com.niranjankagri.testingagent.app.TicketDeskApiTest"/>
+            <class name="com.niranjankagri.testingagent.tools.runner.ApiSmokeSuiteTest"/>
+        </classes>
+    </test>
+    <test name="guardrails">
+        <classes>
+            <class name="com.niranjankagri.testingagent.guardrails.GuardrailTest"/>
+            <class name="com.niranjankagri.testingagent.tools.McpToolServerTest"/>
+        </classes>
+    </test>
+    <test name="agent-harness">
+        <classes>
+            <class name="com.niranjankagri.testingagent.agent.RecordedClientTest"/>
+            <class name="com.niranjankagri.testingagent.agent.ReferenceRunTest"/>
+            <class name="com.niranjankagri.testingagent.agent.RunnerOverMcpTest"/>
+        </classes>
+    </test>
+</suite>

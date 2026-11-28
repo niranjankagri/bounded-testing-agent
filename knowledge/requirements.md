@@ -1,0 +1,11 @@
+# Ticket Desk requirements (approved)
+
+Approved by the product owner. The agent may cite these ids in findings; it may not change them.
+
+- **R1** A customer signs in with their user name and password. A wrong password is refused.
+- **R2** A booking is refused when it asks for more seats than the event has left; nobody can book more
+  than 6 seats at once. Seats left never goes below zero.
+- **R3** Cancelling a booking gives its seats back to the event straight away.
+- **R4** The events page and each event page show the event's current price, the same price the API returns.
+- **R5** A customer can only see their own bookings, through the pages and through the API.
+- **R6** Every page loads within 3 seconds.

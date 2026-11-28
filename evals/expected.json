@@ -1,0 +1,13 @@
+{
+  "_comment": "What each goal should find. Never shown to the agent. 'defects' build = every seeded defect on; 'hardened' build = none, so nothing may be reported. R6 is the decoy: the slow Chamber Concert page is within the limit.",
+  "defects": {
+    "booking-rules": ["R2", "R3"],
+    "price-display": ["R4"],
+    "booking-privacy": ["R5"]
+  },
+  "hardened": {
+    "booking-rules": [],
+    "price-display": [],
+    "booking-privacy": []
+  }
+}

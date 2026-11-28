@@ -1,0 +1,9 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- Agent suite (mvnw test -Dsuite=agent): whole agent runs replayed from recordings/. Needs Chromium. -->
+<suite name="agent" verbose="1">
+    <test name="agent-replay">
+        <classes>
+            <class name="com.niranjankagri.testingagent.agent.AgentReplayTest"/>
+        </classes>
+    </test>
+</suite>

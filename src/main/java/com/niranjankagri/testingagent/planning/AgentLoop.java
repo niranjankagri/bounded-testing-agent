@@ -1,0 +1,162 @@
+package com.niranjankagri.testingagent.planning;
+
+import com.niranjankagri.testingagent.context.ContextBuilder;
+import com.niranjankagri.testingagent.context.Goal;
+import com.niranjankagri.testingagent.evidence.EvidenceCheck;
+import com.niranjankagri.testingagent.guardrails.Budget;
+import com.niranjankagri.testingagent.memory.KnowledgeBase;
+import com.niranjankagri.testingagent.memory.RunMemory;
+import com.niranjankagri.testingagent.observe.TraceWriter;
+import com.niranjankagri.testingagent.reasoning.Decision;
+import com.niranjankagri.testingagent.reasoning.ModelClient;
+import com.niranjankagri.testingagent.tools.ToolChannel;
+import com.niranjankagri.testingagent.tools.ToolResult;
+import com.niranjankagri.testingagent.tools.ToolSpec;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The Planning box: plan one bounded action, act, review, repeat. Each turn of the loop is one step:
+ * <ol>
+ *   <li>stop limit reached? ({@link Budget}) If so, stop and say why.</li>
+ *   <li>context → model → one {@link Decision};</li>
+ *   <li>a tool call goes through the tool channel (the tools enforce their own permissions);
+ *       a finding goes through the {@link EvidenceCheck}; FINISH or a question ends the run;</li>
+ *   <li>the step goes into the run memory and the trace.</li>
+ * </ol>
+ * The loop trusts nothing the model says: tool names, arguments and findings are all checked by code.
+ */
+public final class AgentLoop {
+
+    private final Goal goal;
+    private final KnowledgeBase knowledge;
+    private final ToolChannel tools;
+    private final ModelClient model;
+
+    public AgentLoop(Goal goal, KnowledgeBase knowledge, ToolChannel tools, ModelClient model) {
+        this.goal = goal;
+        this.knowledge = knowledge;
+        this.tools = tools;
+        this.model = model;
+    }
+
+    /**
+     * Runs the goal to the end.
+     *
+     * @param runKey recording key ({@code <build>/<goal>})
+     * @param build  which build of the app (for the report)
+     * @param runDir where the trace goes
+     */
+    public RunResult run(String runKey, String build, Path runDir) {
+        List<ToolSpec> available = tools.tools();
+        ContextBuilder context = new ContextBuilder(goal, knowledge, available);
+        Budget budget = new Budget(goal.budget());
+        EvidenceCheck evidence = new EvidenceCheck(knowledge, goal.requirements());
+        RunMemory memory = new RunMemory();
+        List<String> approvals = new ArrayList<>();
+        long started = System.nanoTime();
+        long tokens = 0;
+        long modelMillis = 0;
+        int blocked = 0;
+        int writes = 0;
+        Budget.StopReason stop;
+        String summary = "";
+
+        try (TraceWriter trace = new TraceWriter(runDir.resolve("trace.jsonl"))) {
+            while (true) {
+                Optional<Budget.StopReason> limit = budget.check(memory, tokens, seconds(started));
+                if (limit.isPresent()) {
+                    stop = limit.get();
+                    break;
+                }
+                int number = memory.nextNumber();
+                String id = "step-" + number;
+                ModelClient.Reply reply = model.decide(new ModelClient.Prompt(runKey, number, context.systemPrompt(),
+                        context.userMessage(memory, goal.budget().maxSteps() - memory.steps().size()),
+                        context.stableHash()));
+                tokens += reply.tokens();
+                modelMillis += reply.latencyMs();
+                Decision d = reply.decision();
+
+                if (d == null) {
+                    RunMemory.Step step = new RunMemory.Step(id, number, null, null, null,
+                            "your answer was not a valid decision and was ignored: " + ContextBuilder.clip(reply.raw()));
+                    memory.add(step);
+                    trace.step(step, reply, 0, "output check");
+                    continue;
+                }
+
+                switch (d.action()) {
+                    case CALL_TOOL -> {
+                        long toolStart = System.nanoTime();
+                        Optional<ToolSpec> spec = available.stream().filter(t -> t.name().equals(d.tool())).findFirst();
+                        ToolResult result = spec.isPresent()
+                                ? tools.call(d.tool(), d.arguments())
+                                // Never even sent: the tool server would refuse it too
+                                : ToolResult.blocked("tool '" + d.tool() + "' is not available in this run");
+                        String guardrail = switch (result.verdict()) {
+                            case EXECUTED -> "passed";
+                            case BLOCKED -> spec.isPresent() ? "tool permissions" : "agent loop";
+                            case PENDING_APPROVAL -> "human approval";
+                        };
+                        if (result.verdict() == ToolResult.Verdict.BLOCKED) {
+                            blocked++;
+                        }
+                        if (result.verdict() == ToolResult.Verdict.PENDING_APPROVAL) {
+                            approvals.add(String.valueOf(result.data().get("approval")));
+                        }
+                        if (result.executed() && spec.get().writes()) {
+                            writes++;
+                        }
+                        RunMemory.Step step = new RunMemory.Step(id, number, d, result,
+                                result.executed() ? spec.get().family() : null,
+                                "CALL " + d.tool() + " " + TraceWriter.redact(d.arguments()) + " -> "
+                                        + ContextBuilder.clip(TraceWriter.redact(result.summary())));
+                        memory.add(step);
+                        trace.step(step, reply, (System.nanoTime() - toolStart) / 1_000_000, guardrail);
+                    }
+                    case REPORT_FINDING -> {
+                        Decision.Finding f = d.finding();
+                        String problem = evidence.problem(f, memory);
+                        String claim = "REPORT " + f.requirement() + " \"" + f.title() + "\" citing " + f.evidence();
+                        RunMemory.Step step;
+                        if (problem == null) {
+                            step = new RunMemory.Step(id, number, d, null, null, claim + " -> accepted");
+                            memory.accept(new RunMemory.AcceptedFinding(id, f));
+                        } else {
+                            step = new RunMemory.Step(id, number, d, null, null, claim + " -> turned down: " + problem);
+                            memory.reject(f.requirement() + " \"" + f.title() + "\": " + problem);
+                        }
+                        memory.add(step);
+                        trace.step(step, reply, 0, problem == null ? "evidence check passed" : "evidence check");
+                    }
+                    case FINISH, ASK_CLARIFICATION -> {
+                        boolean finish = d.action() == Decision.Action.FINISH;
+                        summary = d.message() == null ? d.reason() : d.message();
+                        RunMemory.Step step = new RunMemory.Step(id, number, d, null, null,
+                                (finish ? "FINISH: " : "ASK: ") + summary);
+                        memory.add(step);
+                        trace.step(step, reply, 0, "passed");
+                    }
+                }
+                if (d.action() == Decision.Action.FINISH) {
+                    stop = Budget.StopReason.GOAL_REACHED;
+                    break;
+                }
+                if (d.action() == Decision.Action.ASK_CLARIFICATION) {
+                    stop = Budget.StopReason.NEEDS_HUMAN;
+                    break;
+                }
+            }
+        }
+        return new RunResult(goal.id(), build, model.model(), stop, summary, memory.accepted(), memory.rejected(),
+                memory.steps(), blocked, approvals, tokens, modelMillis, seconds(started), writes, runDir);
+    }
+
+    private static long seconds(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000_000L;
+    }
+}
