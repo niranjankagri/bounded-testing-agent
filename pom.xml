@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Bounded testing agent: an agent that tests a small ticket-booking app (Ticket Desk) one approved
+  action at a time, through MCP tools that enforce their own permissions, inside step / time / cost
+  limits, with human approval for sensitive actions and a trace of every step. The app, the tools,
+  the agent and the tests that prove each guardrail are one Maven project.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.niranjankagri</groupId>
+    <artifactId>bounded-testing-agent</artifactId>
+    <version>1.0.0</version>
+    <name>Bounded testing agent (Java, MCP, Ollama)</name>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!--
+          Which TestNG suite `mvn test` runs: unit (default: rules, guardrails, tools, app; no model, no
+          browser), ui (app UI tests and the UI tool, needs Chromium) or agent (whole agent runs replayed
+          from recorded model decisions).
+        -->
+        <suite>unit</suite>
+        <!-- Arguments for the CLI: mvnw -q compile exec:exec@cli -Dcli="run goals/booking-limits.md" -->
+        <cli>help</cli>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!--
+              Jackson 3 everywhere (the MCP SDK 2.x is built on it, Javalin 7 supports it): one BOM keeps
+              databind, core and the YAML module the SDK's schema validator uses on one version.
+            -->
+            <dependency>
+                <groupId>tools.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>3.2.4</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- The MCP SDK 2.2.0 asks for a release candidate (3.9.0-RC1); the final release replaces it -->
+            <dependency>
+                <groupId>io.projectreactor</groupId>
+                <artifactId>reactor-core</artifactId>
+                <version>3.9.0</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- Model Context Protocol: the tools are an MCP server, the agent talks to it as an MCP client -->
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp</artifactId>
+            <version>2.2.0</version>
+        </dependency>
+        <!-- The app under test: HTTP server for the API and the pages -->
+        <dependency>
+            <groupId>io.javalin</groupId>
+            <artifactId>javalin</artifactId>
+            <version>7.3.0</version>
+        </dependency>
+        <!-- The app's database, one file per run (or in memory), read by the DB tool -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>3.54.1.0</version>
+        </dependency>
+        <!-- JSON for the API, the model's decisions, recordings and traces; version from the BOM -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- The UI tool and the app's UI tests drive Chromium with Playwright -->
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.65.1</version>
+        </dependency>
+        <!-- Compile scope on purpose: the run.tests tool starts the app's own TestNG groups from main code -->
+        <dependency>
+            <groupId>org.testng</groupId>
+            <artifactId>testng</artifactId>
+            <version>7.12.0</version>
+        </dependency>
+        <!-- Javalin and the MCP SDK log through SLF4J; simple logger, quiet by default (simplelogger.properties) -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>2.0.17</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.16.0</version>
+            </plugin>
+            <!--
+              Pinned to 3.5.6 on purpose: Surefire 3.6.0 auto-detects the JUnit Platform provider in
+              TestNG projects and then ignores testng.xml and its listeners.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.6</version>
+                <configuration>
+                    <suiteXmlFiles>
+                        <suiteXmlFile>src/test/resources/testng-${suite}.xml</suiteXmlFile>
+                    </suiteXmlFiles>
+                </configuration>
+            </plugin>
+            <!-- The CLI (agent.cmd / agent.sh call this) in its own JVM, with the test classpath -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.6.4</version>
+                <executions>
+                    <execution>
+                        <id>cli</id>
+                        <configuration>
+                            <executable>java</executable>
+                            <classpathScope>test</classpathScope>
+                            <commandlineArgs>-classpath %classpath com.niranjankagri.testingagent.Cli ${cli}</commandlineArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

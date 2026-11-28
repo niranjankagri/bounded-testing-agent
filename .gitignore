@@ -1,0 +1,10 @@
+# Build output, including agent runs (reports, traces, screenshots) and test apps
+target/
+
+# Logs
+*.log
+
+# IDE settings
+.idea/
+.vscode/
+*.iml
