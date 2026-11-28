@@ -19,9 +19,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The Planning box: plan one bounded action, act, review, repeat. Each turn of the loop is one step:
+ * The agent's loop: decide, act, check, repeat. Each turn of the loop is one step:
  * <ol>
- *   <li>stop limit reached? ({@link Budget}) If so, stop and say why.</li>
+ *   <li>any limit reached? ({@link Budget}) If so, stop and say why.</li>
  *   <li>context → model → one {@link Decision};</li>
  *   <li>a tool call goes through the tool channel (the tools enforce their own permissions);
  *       a finding goes through the {@link EvidenceCheck}; FINISH or a question ends the run;</li>

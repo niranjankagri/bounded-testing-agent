@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The "Goal / stop limit reached?" diamond: the agent loop asks this before every step. A run stops when
+ * The run's limits: the agent loop asks this before every step. A run stops when
  * any limit is hit, and the report says which one. The loop guards catch a model that is stuck: the same
  * call again and again, or call after call refused by the guardrails.
  */

@@ -15,7 +15,7 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * The Context / Perception box: turns the goal, the approved knowledge, the tools and the run so far into
+ * Builds what the model reads at each step from the goal, the approved knowledge, the tools and the run so far into
  * the text the model reads at each step. The first part (goal, requirements, history, tools) is the same at
  * every step and is what recordings are tied to ({@link #stableHash()}); the second part is this run's
  * memory and changes every step.

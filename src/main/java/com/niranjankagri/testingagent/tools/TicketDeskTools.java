@@ -55,11 +55,11 @@ public final class TicketDeskTools {
                     + "venue, price_cents, seats_total, seats_left), bookings(id, username, event_id, seats, "
                     + "status). At most " + ReadOnlyDatabase.MAX_ROWS + " rows.",
                     ToolSpec.schema().string("sql", "one SELECT statement", 500).build(),
-                    ToolSpec.Family.DB, false, false),
+                    ToolSpec.Family.DATABASE, false, false),
             new ToolSpec("run_tests", "Run an existing test group against the app and get passed/failed counts. "
                     + "Groups: " + String.join(", ", SmokeRunner.GROUPS.keySet()) + ".",
                     ToolSpec.schema().oneOf("group", "test group", List.copyOf(SmokeRunner.GROUPS.keySet())).build(),
-                    ToolSpec.Family.RUN, false, false),
+                    ToolSpec.Family.TEST_RUNNER, false, false),
             new ToolSpec("bug_file", "File an issue in the tracker. Sensitive: a person must approve each one; "
                     + "until then it is queued and does not run.",
                     ToolSpec.schema().string("title", "issue title", 120)
@@ -67,7 +67,7 @@ public final class TicketDeskTools {
                             .string("requirement", "requirement id it breaks, e.g. R2", 10)
                             .string("description", "what was observed", 1000)
                             .strings("evidence", "trace step ids that show it, e.g. step-3", 10).build(),
-                    ToolSpec.Family.BUG, true, true));
+                    ToolSpec.Family.ISSUE_TRACKER, true, true));
 
     private final String baseUrl;
     private final ReadOnlyDatabase db;

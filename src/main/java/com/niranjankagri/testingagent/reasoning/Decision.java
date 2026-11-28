@@ -7,7 +7,7 @@ import java.util.Map;
  * What the model decides at one step, as typed data (the model answers in JSON that must match
  * {@link #SCHEMA}). Exactly one of four moves:
  * <ul>
- *   <li>{@code CALL_TOOL}: one bounded action ({@code tool} + {@code arguments});</li>
+ *   <li>{@code CALL_TOOL}: one tool call ({@code tool} + {@code arguments});</li>
  *   <li>{@code REPORT_FINDING}: a finding with the steps that prove it (checked before it is accepted);</li>
  *   <li>{@code FINISH}: the goal is covered, with a summary;</li>
  *   <li>{@code ASK_CLARIFICATION}: the agent cannot go on without a person ({@code message} says why).</li>

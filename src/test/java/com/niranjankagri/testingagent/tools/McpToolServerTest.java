@@ -18,7 +18,7 @@ import static org.testng.Assert.assertTrue;
 
 /**
  * The tool server over real MCP (a child process, stdio): it lists only the goal's tools, runs allowed
- * calls, and refuses the rest itself. This is the "permissions enforced by the tools" claim: the refusals
+ * calls, and refuses the rest itself: the refusals
  * come from the server, whatever the client asks for.
  */
 public class McpToolServerTest {
@@ -45,7 +45,7 @@ public class McpToolServerTest {
         List<String> names = channel.tools().stream().map(ToolSpec::name).sorted().toList();
         assertEquals(names, List.of("api_book", "api_get_event", "bug_file", "db_query"));
         ToolSpec db = channel.tools().stream().filter(t -> t.name().equals("db_query")).findFirst().orElseThrow();
-        assertEquals(db.family(), ToolSpec.Family.DB);
+        assertEquals(db.family(), ToolSpec.Family.DATABASE);
         assertEquals(db.inputSchema().get("additionalProperties"), false);
     }
 

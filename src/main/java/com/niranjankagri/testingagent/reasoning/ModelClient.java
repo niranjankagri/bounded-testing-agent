@@ -1,7 +1,7 @@
 package com.niranjankagri.testingagent.reasoning;
 
 /**
- * The Reasoning / LLM box: one prompt in, one {@link Decision} out, with what it cost.
+ * The model behind the agent: one prompt in, one {@link Decision} out, with what it cost.
  * {@link OllamaClient} asks a real local model, {@link RecordedClient} replays a recorded run (CI, no
  * model), {@link RecordingClient} asks the real model and saves each answer; tests use scripted models.
  */

@@ -42,7 +42,7 @@ public final class ToolServer {
                         .name(spec.name())
                         .description(spec.description())
                         .inputSchema(spec.inputSchema())
-                        // Not part of the protocol's checks: lets a client show which box of the diagram it is
+                        // Not part of the protocol's checks: tells a client what kind of tool this is
                         .meta(Map.of("family", spec.family().name(), "writes", spec.writes(),
                                 "sensitive", spec.sensitive()))
                         .build())

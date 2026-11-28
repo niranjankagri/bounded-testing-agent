@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * The OBSERVE box: one JSON line per step in {@code trace.jsonl}: what was decided and why, which tool ran
+ * The run's trace: one JSON line per step in {@code trace.jsonl}: what was decided and why, which tool ran
  * with which arguments, the guardrail verdict, what was observed, and the step's latency and tokens.
  * Secrets never reach the trace: argument values whose names look like secrets are masked, and so is
  * anything in the text that looks like a token.

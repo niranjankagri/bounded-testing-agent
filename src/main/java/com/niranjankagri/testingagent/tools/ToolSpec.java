@@ -9,15 +9,15 @@ import java.util.Map;
  * guardrails need to know about it: which family it belongs to, whether it changes data, and whether a
  * person has to approve each call.
  *
- * @param family    UI, API, DB, RUN or BUG: the diagram's tool boxes; evidence must come from two families
+ * @param family    what the tool looks at; evidence for a finding must come from two different families
  * @param writes    changes data in the app (counted against the run's write limit)
  * @param sensitive needs a person's approval before it runs
  */
 public record ToolSpec(String name, String description, Map<String, Object> inputSchema, Family family,
                        boolean writes, boolean sensitive) {
 
-    /** The tool boxes of the diagram. */
-    public enum Family { UI, API, DB, RUN, BUG }
+    /** Kinds of tool: browser, HTTP API, database, existing tests, issue tracker. */
+    public enum Family { UI, API, DATABASE, TEST_RUNNER, ISSUE_TRACKER }
 
     /** Starts a JSON object schema with no extra properties allowed. */
     public static Schema schema() {

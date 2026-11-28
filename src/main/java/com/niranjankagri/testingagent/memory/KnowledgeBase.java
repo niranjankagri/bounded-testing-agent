@@ -10,7 +10,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Memory &amp; Knowledge, the "approved knowledge" half: requirements and the defect history, read from
+ * What the team has approved: requirements and the defect history, read from
  * {@code knowledge/}. Read-only for the agent: nothing it does in a run is written back here. A person
  * decides what becomes knowledge.
  */

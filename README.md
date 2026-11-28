@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/niranjankagri/bounded-testing-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/niranjankagri/bounded-testing-agent/actions/workflows/ci.yml)
 
-A testing agent that works the way a careful tester does: **plan one bounded action, observe its result,
-update what it knows, repeat**, and report only what its own steps can prove. It tests a small ticket-booking
+A testing agent that works the way a careful tester does: **one small step at a time, checking each result
+before the next move**, and reporting only what its own steps can prove. It tests a small ticket-booking
 app through MCP tools that enforce their own permissions, inside step, token, time and write limits, with a
 person's approval before anything sensitive, and a trace of every step.
 
@@ -17,33 +17,44 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 |---|---|
 | App under test | **Ticket Desk**: sign in, events, booking, cancelling, "My bookings" (API + pages + SQLite) |
 | Seeded defects | 4, switchable (overbooking, seats not returned, stale price on a page, another customer's booking readable) + 1 decoy (a slow page that is within the limit) |
-| Tools (MCP) | 11 in 5 families: UI (browser), API, DB (read-only), RUN (existing tests), BUG (issue tracker, needs approval) |
+| Tools (MCP) | 11 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
 | Tests | 42 unit (guardrails, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
 
-## The architecture, box by box
+## How a run works
 
-This project follows a common reference architecture for testing agents: one shared loop, different testing
-roles (requirements, test design, execution, failure triage). Each box is a package:
+1. **Goal in.** A goal file (`goals/*.json`) names what to check, the requirements it covers, the tools it may
+   use and its limits. People write goals; the agent cannot change them.
+2. **Context.** `ContextBuilder` gives the model the goal, the approved requirements and defect history
+   (`knowledge/`, read-only), the tool list, and every step of the run so far.
+3. **Decision.** The model answers with exactly one typed `Decision`: call a tool, report a finding, finish,
+   or ask a person. Ollama is forced to answer in that JSON shape; anything else is ignored and counted.
+4. **Tool call.** The call goes over MCP to the tool server, a separate process. Its `ToolGateway` checks every
+   call the same way: tool allowed for this goal? arguments match the schema? SQL read-only? write limit left?
+   Sensitive calls (`bug_file`) are queued for a person instead of running.
+5. **Finding.** `EvidenceCheck` accepts a finding only when it cites at least two executed steps from two
+   different kinds of tool (for example the API said one thing and the database shows another), names a
+   requirement this goal covers, and is not a repeat.
+6. **Limits.** Before every step `Budget` checks steps, tokens and time, and stops a stuck model: the same call
+   three times, three refusals in a row, two unreadable answers.
+7. **Trace and report.** Every step is a line in `trace.jsonl` (decision, arguments, verdict, latency, tokens;
+   secrets masked). `report.md` lists the accepted findings with their evidence, why the run stopped and what is
+   waiting for a person. `Scorecard` compares the findings with `evals/expected.json`, which the agent never sees.
 
-| Diagram box | Code | What it does here |
-|---|---|---|
-| Input | `goals/*.json`, `context/Goal` | Test goal, requirements it covers, allowed tools, limits. Written by people. |
-| Context / Perception | `context/ContextBuilder` | Goal + approved knowledge + tools + what the run has seen so far → the model's prompt |
-| Reasoning / LLM | `reasoning/` | One typed `Decision` per step: call a tool, report a finding, finish, or ask a person. Ollama with forced JSON output; `RecordedClient` replays in CI |
-| Planning (plan → act → review) | `planning/AgentLoop` | One bounded action per step, observe, update memory, repeat |
-| Tool execution (UI, API, DB, RUN, BUG) | `tools/`, `mcp/ToolServer` | MCP server over stdio; the agent is an MCP client in another process |
-| Permissions enforced by the tools | `tools/ToolGateway` | Every call: tool allowed? arguments valid? SQL read-only? write limit? sensitive → queue |
-| Memory & Knowledge | `memory/RunMemory`, `memory/KnowledgeBase` | Current run (steps, findings) vs approved knowledge (`knowledge/`, read-only) |
-| Enough evidence? | `evidence/EvidenceCheck` | A finding needs ≥ 2 executed steps from ≥ 2 tool families, a known requirement in the goal, no duplicate |
-| Goal / stop limit reached? | `guardrails/Budget` | Steps, tokens, time, same call 3×, 3 refusals in a row, 2 unreadable answers |
-| Guardrails + human approval | `guardrails/` | `ApprovalGate`: `bug_file` is queued as `approvals/A-n.json`; a named person approves or rejects it |
-| Observe | `observe/TraceWriter`, `observe/RunReport` | `trace.jsonl` (decision, arguments, verdict, latency, tokens; secrets masked) and `report.md` |
-| Report | `report.md`, `planning/Scorecard` | Supported findings with evidence; scorecard against `evals/expected.json` |
+| Package | Role |
+|---|---|
+| `context/` | goal files, building the prompt |
+| `reasoning/` | `Decision`, Ollama client, recording and replay |
+| `planning/` | the loop, one complete run (`AgentRunner`), scorecard |
+| `tools/`, `mcp/` | the tools, the gateway that checks every call, the MCP server and client |
+| `memory/` | what this run has seen; the approved knowledge |
+| `evidence/` | the evidence check |
+| `guardrails/` | argument validation, permissions, limits, human approval |
+| `observe/` | trace and report |
 
-"Agents provide evidence. People own risk and release decisions": the agent's findings are proposals. Filing
-one as a bug runs only after `agent approve <run> A-1 --by <name>`.
+The agent's findings are proposals. Filing one as a bug runs only after a named person approves it:
+`agent approve <run> A-1 --by <name>`.
 
 ## Ticket Desk, the app under test
 

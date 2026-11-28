@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The only way into the tools: "permissions enforced by the tools". Every call passes the same checks in
+ * The only way into the tools, so the tools themselves hold the permissions. Every call passes the same checks in
  * this order, and the first one that fails blocks it, so a misbehaving model gets a refusal instead of an
  * action:
  * <ol>

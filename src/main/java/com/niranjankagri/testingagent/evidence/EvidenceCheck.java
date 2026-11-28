@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The "Enough evidence?" diamond. A model can claim anything; a finding is only accepted when the run's
+ * Decides whether a proposed finding is proved. A model can claim anything; a finding is only accepted when the run's
  * own steps back it:
  * <ol>
  *   <li>it names a requirement that exists in the approved knowledge, and one the goal covers;</li>

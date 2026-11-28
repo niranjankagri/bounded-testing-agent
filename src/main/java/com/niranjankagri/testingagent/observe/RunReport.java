@@ -9,7 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * The Report: what a person reads after a run. Supported findings with their evidence, why the run
+ * The run report: what a person reads after a run. Supported findings with their evidence, why the run
  * stopped, what it used, and what is waiting for a person. Findings are proposals: filing them as bugs
  * needs an approval.
  */

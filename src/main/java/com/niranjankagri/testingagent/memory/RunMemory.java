@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Memory &amp; Knowledge, the "current run" half: every step so far with what was decided and observed,
+ * What the agent remembers within one run: every step so far with what was decided and observed,
  * and the findings accepted or rejected. It lives for one run only; the next run starts empty.
  */
 public final class RunMemory {
