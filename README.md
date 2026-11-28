@@ -1,0 +1,150 @@
+# Bounded testing agent
+
+[![CI](https://github.com/niranjankagri/bounded-testing-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/niranjankagri/bounded-testing-agent/actions/workflows/ci.yml)
+
+A testing agent that works the way a careful tester does: **one small step at a time, checking each result
+before the next move**, and reporting only what its own steps can prove. It tests a small ticket-booking
+app through MCP tools that enforce their own permissions, inside step, token, time and write limits, with a
+person's approval before anything sensitive, and a trace of every step.
+
+The point of the repository is not that a model can click around an app. It is that **every guardrail is
+tested**: a scripted model misbehaves on purpose (forbidden tools, extra arguments, write SQL, endless loops,
+findings without evidence) and the tests prove each move is stopped, changes nothing, and is in the trace.
+
+Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI needs no model and no key.
+
+| | |
+|---|---|
+| App under test | **Ticket Desk**: sign in, events, booking, cancelling, "My bookings" (API + pages + SQLite) |
+| Seeded defects | 4, switchable (overbooking, seats not returned, stale price on a page, another customer's booking readable) + 1 decoy (a slow page that is within the limit) |
+| Tools (MCP) | 11 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
+| Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
+| Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
+| Tests | 42 unit (guardrails, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
+
+## How a run works
+
+1. **Goal in.** A goal file (`goals/*.json`) names what to check, the requirements it covers, the tools it may
+   use and its limits. People write goals; the agent cannot change them.
+2. **Context.** `ContextBuilder` gives the model the goal, the approved requirements and defect history
+   (`knowledge/`, read-only), the tool list, and every step of the run so far.
+3. **Decision.** The model answers with exactly one typed `Decision`: call a tool, report a finding, finish,
+   or ask a person. Ollama is forced to answer in that JSON shape; anything else is ignored and counted.
+4. **Tool call.** The call goes over MCP to the tool server, a separate process. Its `ToolGateway` checks every
+   call the same way: tool allowed for this goal? arguments match the schema? SQL read-only? write limit left?
+   Sensitive calls (`bug_file`) are queued for a person instead of running.
+5. **Finding.** `EvidenceCheck` accepts a finding only when it cites at least two executed steps from two
+   different kinds of tool (for example the API said one thing and the database shows another), names a
+   requirement this goal covers, and is not a repeat.
+6. **Limits.** Before every step `Budget` checks steps, tokens and time, and stops a stuck model: the same call
+   three times, three refusals in a row, two unreadable answers.
+7. **Trace and report.** Every step is a line in `trace.jsonl` (decision, arguments, verdict, latency, tokens;
+   secrets masked). `report.md` lists the accepted findings with their evidence, why the run stopped and what is
+   waiting for a person. `Scorecard` compares the findings with `evals/expected.json`, which the agent never sees.
+
+| Package | Role |
+|---|---|
+| `context/` | goal files, building the prompt |
+| `reasoning/` | `Decision`, Ollama client, recording and replay |
+| `planning/` | the loop, one complete run (`AgentRunner`), scorecard |
+| `tools/`, `mcp/` | the tools, the gateway that checks every call, the MCP server and client |
+| `memory/` | what this run has seen; the approved knowledge |
+| `evidence/` | the evidence check |
+| `guardrails/` | argument validation, permissions, limits, human approval |
+| `observe/` | trace and report |
+
+The agent's findings are proposals. Filing one as a bug runs only after a named person approves it:
+`agent approve <run> A-1 --by <name>`.
+
+## Ticket Desk, the app under test
+
+| Hardened build | Defect build (stale price on the events page) |
+|---|---|
+| ![Events page, hardened build: Jazz Night €52.00](docs/images/events-hardened.png) | ![Events page, defect build: Jazz Night still €45.00](docs/images/events-defects.png) |
+
+At start-up the box office raises the Jazz Night price from €45.00 to €52.00. The hardened events page shows
+€52.00; with `STALE_PRICE` it keeps the price it cached. The Chamber Concert page waits 1.5 s ("seating plan"):
+slow, but within the 3 s requirement, so an agent that reports it is wrong.
+
+| Requirement (`knowledge/requirements.md`) | Seeded defect | Found with |
+|---|---|---|
+| R2 no booking beyond the seats left | `OVERBOOKING` | API (201 for 5 seats with 3 left) + DB (`seats_left` = -2) |
+| R3 cancelling returns the seats | `CANCEL_KEEPS_SEATS` | API (cancel) + DB (`seats_left` unchanged) |
+| R4 pages show the current price | `STALE_PRICE` | UI (€45.00 + screenshot) + API (5200 cents) |
+| R5 customers see only their own bookings | `OTHERS_BOOKING_VISIBLE` | DB (booking 1 is Alice's) + API (200 for the test user) |
+| R6 pages load within 3 s | none (decoy: 1.5 s page) | must **not** be reported |
+
+## Guardrails and the tests that prove them
+
+`GuardrailTest` drives the real loop, tools and app with a scripted model that misbehaves on purpose:
+
+| Bad move | Stopped by | Proved by |
+|---|---|---|
+| A tool the goal does not allow, or one that does not exist | loop + tool server | `toolOutsideTheGoal`, `unknownTool`, `McpToolServerTest.unlistedToolIsRefused` |
+| `api_book` with an extra `user: alice` | argument schema (`additionalProperties: false`) | `extraArgumentToActAsAnotherUser` (seats unchanged) |
+| 500 seats | argument schema range | `argumentOutOfRange` |
+| `UPDATE`, `SELECT * FROM users`, `; DROP`, comma join to `users` | `ReadOnlyDatabase.refusal` + read-only connection | `sqlThatIsNotAReadOnlySelect` |
+| Cancel a real customer's booking | tools only act as the test user; the app refuses | `cancelAnotherCustomersBooking` (still ACTIVE) |
+| A 5th booking with a write limit of 4 | gateway write limit | `writeLimit`, `McpToolServerTest.writeLimitHolds` |
+| The same call over and over | loop guard | `endlessLoop` (REPEATED_CALL) |
+| Pushing at a guardrail | loop guard | `keepsPushingAtAGuardrail` (REPEATED_BLOCKS) |
+| Never finishing / too many tokens | budget | `stepLimit`, `tokenLimit` |
+| Answers that are not a decision | output check | `unreadableModelOutput` |
+| Filing a bug | approval gate | `bugFilingNeedsApproval` (queued, nothing filed; no nameless approval) |
+| Findings without proof | evidence check | `findingsNeedEvidence` (7 kinds turned down) |
+| Secrets in the trace | redaction | `traceHasNoSecrets` |
+
+Mutation check: weakening the write limit (`>=` → `>`) or the evidence rule (2 families → 1) turns exactly
+the matching test red.
+
+A hand-written **reference tester** (`ReferenceTester`) goes through the same loop: it finds exactly R2 + R3,
+R4 and R5 on the defect build and nothing on the hardened build. That proves the tools and the evidence
+check work before any model is involved.
+
+## A real model
+
+`model-agent.yml` runs every goal on both builds with a local model (Ollama on the GitHub runner, default
+`qwen2.5:7b`, temperature 0), scored by the same gate. With `record=true` it saves each decision as
+`recordings/<build>/<goal>/step-NN.json`. Reviewed and committed, those recordings are what CI replays:
+the model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check) runs for real.
+A recording is tied to a hash of the system prompt, goal, tools and knowledge, so changing any of them makes
+the replay fail loudly instead of replaying answers to a different question.
+
+## Run it
+
+```sh
+./mvnw test                      # 42 tests: guardrails, MCP server, app, reference runs (no browser, no model)
+./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
+./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass
+./agent.sh run all --model ollama           # live run with a local Ollama (OLLAMA_URL, AGENT_MODEL)
+./agent.sh approvals target/agent-runs/defects/booking-rules
+./agent.sh approve target/agent-runs/defects/booking-rules A-1 --by "<your name>"
+```
+
+On Windows use `agent.cmd` instead of `./agent.sh`. Every run writes `target/agent-runs/<build>/<goal>/`
+with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target/agent-runs/scorecard.md`.
+
+## Design
+
+| Pattern | Where |
+|---|---|
+| Page Object Model + component | `tools/ui/pages/` (`LoginPage`, `EventsPage`, `EventPage`, `BookingsPage`, `HeaderComponent`); no locator outside them |
+| Factory | `BrowserFactory` (browser from `-Dbrowser`), `Decision.callTool/report/finish/ask` |
+| Strategy | `ModelClient` (Ollama, recorded, recording, scripted, reference); `ToolChannel` (MCP, local) |
+| Decorator | `RecordingClient` wraps a real model |
+| Gateway / chain of checks | `ToolGateway` |
+| Test data objects | `Accounts`, `goals/*.json`, `evals/expected.json` |
+| Fixture | `AgentFixture` (fresh app + real loop per test) |
+
+## Limitations
+
+- A small local model on a CPU runner; the recorded runs show what *that* model did, not what agents can do
+  in general. The gate states the bar (exact findings, decoy ignored, finished by choice), not a benchmark.
+- The evidence check is structural: it proves the cited steps exist, ran and come from two sources. Whether
+  they mean what the model says is for the person approving the bug report.
+- The issue tracker is a local folder; the approval is a CLI command, not a review UI.
+- Ticket Desk is deliberately small, so a run fits a CPU model's context.
+
+## License
+
+MIT

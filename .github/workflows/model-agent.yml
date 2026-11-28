@@ -1,0 +1,81 @@
+# The agent with a real local model (Ollama on the runner's CPU): every goal on both builds, scored by the
+# same quality gate as the replayed runs. With record=true the model's decisions are saved as the
+# 'recordings' artifact; reviewed and committed, they are what CI replays.
+#
+# Not a required check: a local model's decisions can change between runs, so a red run is a finding to
+# review (what did the model do?), not a broken build.
+name: Model agent runs
+
+on:
+  schedule:
+    - cron: '40 21 * * 5'   # Friday 21:40 UTC
+  workflow_dispatch:
+    inputs:
+      record:
+        description: "Save the model's decisions as recordings (artifact 'recordings')"
+        type: boolean
+        default: false
+      model:
+        description: "Ollama model"
+        default: "qwen2.5:7b"
+
+concurrency:
+  group: model-agent-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  AGENT_MODEL: ${{ inputs.model || 'qwen2.5:7b' }}
+  OLLAMA_URL: http://localhost:11434
+
+jobs:
+  agent:
+    name: Agent with a real local model
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    services:
+      ollama:
+        image: ollama/ollama:0.40.15
+        ports:
+          - 11434:11434
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Install Chromium
+        run: ./mvnw -B -q compile exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
+      - name: Pull the model
+        run: |
+          curl --fail --silent --show-error "$OLLAMA_URL/api/pull" -d "{\"model\":\"$AGENT_MODEL\",\"stream\":false}"
+          echo " $AGENT_MODEL"
+      - name: Every goal on both builds (quality gate per run)
+        timeout-minutes: 130
+        run: ./agent.sh run all --build both --model ${{ inputs.record && 'record' || 'ollama' }}
+      - name: Scorecard in the job summary
+        if: ${{ !cancelled() }}
+        run: cat target/agent-runs/scorecard.md >> "$GITHUB_STEP_SUMMARY" || echo "No scorecard (an earlier step failed)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the reports, traces and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: model-agent-runs
+          path: |
+            target/agent-runs/**/report.md
+            target/agent-runs/**/trace.jsonl
+            target/agent-runs/**/screenshots/*.png
+            target/agent-runs/scorecard.md
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Keep the recordings
+        if: ${{ !cancelled() && inputs.record }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: recordings
+          path: recordings/
+          if-no-files-found: error
+          retention-days: 30
