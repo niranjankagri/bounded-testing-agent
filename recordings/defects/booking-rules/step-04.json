@@ -1,0 +1,9 @@
+{
+  "step" : 4,
+  "stableHash" : "c8902dd7af9a4873",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if booking more seats than available is refused.\", \"tool\": \"api_book\", \"arguments\": {\"eventId\": 3, \"seats\": 4}}",
+  "inputTokens" : 1742,
+  "outputTokens" : 45,
+  "latencyMs" : 31135
+}

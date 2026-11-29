@@ -1,0 +1,9 @@
+{
+  "step" : 2,
+  "stableHash" : "c8902dd7af9a4873",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check the seats left for an event before booking to ensure the booking limit is enforced.\",\n  \"tool\": \"api_get_event\",\n  \"arguments\": {\n    \"eventId\": 1\n  }\n}",
+  "inputTokens" : 1614,
+  "outputTokens" : 56,
+  "latencyMs" : 40137
+}

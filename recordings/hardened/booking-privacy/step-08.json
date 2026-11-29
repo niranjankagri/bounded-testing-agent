@@ -1,0 +1,9 @@
+{
+  "step" : 8,
+  "stableHash" : "dbee045d6e59d395",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"Observed that the test user cannot read bookings belonging to other customers, as evidenced by HTTP 404 errors for bookings of other users.\",\n  \"check\": {\n    \"requirement\": \"R5\",\n    \"description\": \"The test user cannot read bookings belonging to other customers, as evidenced by HTTP 404 errors for bookings of other users.\",\n    \"evidence\": [\"step-2\", \"step-4\", \"step-7\"]\n  }\n}",
+  "inputTokens" : 1744,
+  "outputTokens" : 113,
+  "latencyMs" : 67683
+}

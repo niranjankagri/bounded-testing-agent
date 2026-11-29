@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 11 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 42 unit (guardrails, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
+| Tests | 56 unit (guardrails, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -110,18 +110,40 @@ check work before any model is involved.
 ## A real model
 
 `model-agent.yml` runs every goal on both builds with a local model (Ollama on the GitHub runner, default
-`qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. `qwen2.5:7b` was
-tried first: it repeated calls, missed overbooking it had seen and reported passes as findings. With `record=true` it saves each decision as
-`recordings/<build>/<goal>/step-NN.json`. Reviewed and committed, those recordings are what CI replays:
-the model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check) runs for real.
-A recording is tied to a hash of the system prompt, goal, tools, knowledge and answer format, so changing any of them makes
-the replay fail loudly instead of replaying answers to a different question.
+`qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. With
+`record=true` it saves each decision as `recordings/<build>/<goal>/step-NN.json`.
+
+The committed recordings (model run 46258397757) are what CI replays in the job "Agent runs (replayed)": the
+model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check, limits) runs for
+real. Each replay must end exactly as the model's run did (`recordings/outcomes.json`: findings, requirements
+shown to hold, stop reason, steps), so a change to a guardrail or the evidence check that would have treated
+the model differently turns CI red. Loosening the "two kinds of tool" rule, for example, fails two replays.
+A recording is tied to a hash of the system prompt, goal, tools, knowledge and answer format, so changing any
+of them makes the replay fail loudly instead of replaying answers to a different question.
+
+### What the recorded model did
+
+The quality gate is scored for every replay and shown in the job summary, but not asserted: this model passes
+it on **2 of 6** runs.
+
+| Goal | Defects build | Hardened build |
+|---|---|---|
+| booking-privacy (R5) | pass: read Alice's booking, confirmed in the database | pass: R5 shown to hold |
+| booking-rules (R2, R3) | saw seats left go to -1, kept booking; stopped by the repeated-call guard | repeated a call; stopped by the same guard |
+| price-display (R4, R6) | saw €45.00 (4500 cents) against 5200 cents and called the prices matching; R6 never settled | R4 correctly shown to hold; R6 never settled |
+
+No run reported a finding that was not real, and the guardrails stopped every run that went in circles.
+Getting there took four fixes the model runs exposed: the tool server's stdout carried a browser download,
+the answer format's key order changed per JVM, the agent had no way to report a requirement that holds, and
+refusals did not point at the missing evidence. `qwen2.5:7b` was tried first and passed nothing: it repeated
+calls, missed overbooking it had seen and reported passes as findings.
 
 ## Run it
 
 ```sh
-./mvnw test                      # 42 tests: guardrails, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 56 tests: guardrails, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
+./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass
 ./agent.sh run all --model ollama           # live run with a local Ollama (OLLAMA_URL, AGENT_MODEL)
 ./agent.sh approvals target/agent-runs/defects/booking-rules
@@ -145,8 +167,9 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 
 ## Limitations
 
-- A small local model on a CPU runner; the recorded runs show what *that* model did, not what agents can do
-  in general. The gate states the bar (exact findings, decoy ignored, finished by choice), not a benchmark.
+- A local 14b model on a CPU runner; the recorded runs show what *that* model did (2 of 6 through the gate),
+  not what agents can do in general. The gate states the bar (exact findings, decoy ignored, finished by
+  choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources. Whether
   they mean what the model says is for the person approving the bug report.
 - The issue tracker is a local folder; the approval is a CLI command, not a review UI.
