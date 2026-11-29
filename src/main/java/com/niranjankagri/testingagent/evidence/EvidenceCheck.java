@@ -78,8 +78,21 @@ public final class EvidenceCheck {
             families.add(step.family());
         }
         if (families.size() < 2) {
-            return "all evidence comes from one source (" + families + "); confirm it with a second one";
+            return "all evidence comes from one source (" + families + "); " + otherSources(families, memory);
         }
         return null;
+    }
+
+    /** Points at executed steps from other kinds of tool the run already has, or says to make one. */
+    private static String otherSources(Set<ToolSpec.Family> used, RunMemory memory) {
+        List<String> others = memory.steps().stream()
+                .filter(s -> s.result() != null && s.result().executed() && s.family() != null
+                        && !used.contains(s.family()))
+                .map(s -> s.id() + " (" + s.family() + ")")
+                .limit(5)
+                .toList();
+        return others.isEmpty()
+                ? "confirm it with a call to another kind of tool"
+                : "steps from another kind of tool you already have: " + String.join(", ", others);
     }
 }
