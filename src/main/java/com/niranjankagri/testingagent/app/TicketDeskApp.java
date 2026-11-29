@@ -79,8 +79,32 @@ public final class TicketDeskApp implements AutoCloseable {
      */
     public static TicketDeskApp start(int port, Path databaseFile, Set<Defect> defects) {
         TicketDeskApp app = new TicketDeskApp(databaseFile, defects);
-        app.server.start("127.0.0.1", port);
+        app.server.start("127.0.0.1", port == 0 ? browserSafeFreePort() : port);
         return app;
+    }
+
+    /**
+     * Browsers refuse some ports (1719, 1720, 5060, 6000 ... up to 10080) with ERR_UNSAFE_PORT, and Windows
+     * hands those out as free ports too: a UI test once got 1719. Above 10080 none is blocked.
+     */
+    static final int HIGHEST_BROWSER_BLOCKED_PORT = 10080;
+
+    /**
+     * A free local port that every browser will open. Random ports above the blocked range, because asking
+     * the OS for "any free port" on Windows returns ports in sequence, often all below 10080.
+     */
+    static int browserSafeFreePort() {
+        java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+        for (int attempt = 0; attempt < 50; attempt++) {
+            int candidate = random.nextInt(HIGHEST_BROWSER_BLOCKED_PORT + 1, 65536);
+            try (java.net.ServerSocket socket = new java.net.ServerSocket(candidate, 1,
+                    java.net.InetAddress.getLoopbackAddress())) {
+                return socket.getLocalPort();
+            } catch (java.io.IOException taken) {
+                // in use: try another
+            }
+        }
+        throw new IllegalStateException("no free port above " + HIGHEST_BROWSER_BLOCKED_PORT + " in 50 tries");
     }
 
     /** {@code http://127.0.0.1:<port>} */

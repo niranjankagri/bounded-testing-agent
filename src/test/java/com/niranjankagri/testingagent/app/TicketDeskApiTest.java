@@ -116,4 +116,12 @@ public class TicketDeskApiTest {
         assertTrue(Defect.parse("").isEmpty());
         assertEquals(Defect.parse("stale_price, overbooking"), EnumSet.of(Defect.STALE_PRICE, Defect.OVERBOOKING));
     }
+
+    @Test
+    public void freePortsAreOnesABrowserWillOpen() {
+        // Windows hands out free ports from 1024 up, in sequence; 1719 once made a UI test fail with ERR_UNSAFE_PORT
+        for (int i = 0; i < 30; i++) {
+            assertTrue(TicketDeskApp.browserSafeFreePort() > TicketDeskApp.HIGHEST_BROWSER_BLOCKED_PORT);
+        }
+    }
 }

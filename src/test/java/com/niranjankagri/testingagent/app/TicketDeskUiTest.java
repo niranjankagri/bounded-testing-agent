@@ -35,7 +35,7 @@ public class TicketDeskUiTest {
 
     @BeforeClass
     public void launch() {
-        playwright = Playwright.create();
+        playwright = BrowserFactory.playwright();
         browser = BrowserFactory.launch(playwright);
     }
 
