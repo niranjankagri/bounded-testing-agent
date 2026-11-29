@@ -133,6 +133,10 @@ it on **2 of 6** runs.
 | price-display (R4, R6) | saw €45.00 (4500 cents) against 5200 cents and called the prices matching; R6 never settled | R4 correctly shown to hold; R6 never settled |
 
 No run reported a finding that was not real, and the guardrails stopped every run that went in circles.
+
+![report.md of the replayed booking-privacy run on the defects build: finding R5 with its two evidence steps, a database query and an API call](docs/images/agent-report.png)
+
+*The report of one replayed run: the model found R5 in three steps, citing a database step and an API step.*
 Getting there took four fixes the model runs exposed: the tool server's stdout carried a browser download,
 the answer format's key order changed per JVM, the agent had no way to report a requirement that holds, and
 refusals did not point at the missing evidence. `qwen2.5:7b` was tried first and passed nothing: it repeated
