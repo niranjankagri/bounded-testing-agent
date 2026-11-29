@@ -11,6 +11,7 @@
         <classes>
             <class name="com.niranjankagri.testingagent.guardrails.GuardrailTest"/>
             <class name="com.niranjankagri.testingagent.tools.McpToolServerTest"/>
+            <class name="com.niranjankagri.testingagent.tools.TicketDeskToolsTest"/>
         </classes>
     </test>
     <test name="agent-harness">

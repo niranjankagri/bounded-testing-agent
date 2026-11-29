@@ -137,7 +137,7 @@ public final class TicketDeskTools {
         StringBuilder text = new StringBuilder("Events page shows:");
         for (var row : view.rows()) {
             text.append(" [id ").append(row.id()).append(' ').append(row.name()).append(", price ")
-                    .append(row.price()).append(", seats left ").append(row.seatsLeft()).append(']');
+                    .append(withCents(row.price())).append(", seats left ").append(row.seatsLeft()).append(']');
         }
         return ToolResult.executed(text.toString(), Map.of("rows", view.rows()),
                 List.of(view.screenshot().toString()));
@@ -146,11 +146,25 @@ public final class TicketDeskTools {
     private ToolResult viewEvent(long id) {
         UiInspector.EventView view = ui.event(id, "event-" + id + "-" + (++screenshots));
         String speed = view.loadMillis() <= 3000 ? "within the 3 s limit" : "OVER the 3 s limit";
-        return ToolResult.executed("Event page " + id + " (" + view.name() + ") shows price " + view.price()
+        return ToolResult.executed("Event page " + id + " (" + view.name() + ") shows price " + withCents(view.price())
                         + ", seats left " + view.seatsLeft() + "; loaded in " + view.loadMillis() + " ms (" + speed + ")",
                 Map.of("eventId", id, "name", view.name(), "price", view.price(), "seatsLeft", view.seatsLeft(),
                         "loadMillis", view.loadMillis()),
                 List.of(view.screenshot().toString()));
+    }
+
+    /**
+     * The price as shown, plus the same amount in cents: the API and the database use cents, and a small
+     * model comparing "€45.00" with 5200 tends to get the conversion wrong. The page text stays as shown;
+     * noticing that the numbers differ is still the model's job.
+     */
+    static String withCents(String shown) {
+        String digits = shown.replaceAll("[^0-9.]", "");
+        if (!digits.matches("[0-9]+([.][0-9]{1,2})?")) {
+            return shown;
+        }
+        long cents = new java.math.BigDecimal(digits).movePointRight(2).longValueExact();
+        return shown + " (" + cents + " cents)";
     }
 
     private ToolResult query(String sql) {

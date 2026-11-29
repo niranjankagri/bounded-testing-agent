@@ -256,7 +256,21 @@ public class GuardrailTest {
         List<String> why = r.steps().subList(2, 5).stream().map(RunMemory.Step::outcome).toList();
         assertContains(why.get(0), "cites 1 step(s)");
         assertContains(why.get(1), "one source");
+        assertContains(why.get(1), "confirm it with a call to another kind of tool");
         assertContains(why.get(2), "outside this goal");
+    }
+
+    @Test(description = "A one-source claim is turned down with the run's own steps from another kind of tool")
+    public void aOneSourceRefusalPointsAtTheOtherSourceAlreadyThere() {
+        RunResult r = run(new ScriptedModel()
+                .then(Decision.callTool("db", "db_query", Map.of("sql", "SELECT seats_left FROM events WHERE id = 3")))
+                .then(Decision.callTool("api", "api_get_event", Map.of("eventId", 3)))
+                .then(Decision.callTool("api again", "api_list_events", Map.of()))
+                .then(Decision.checked("holds", check("R2", List.of("step-2", "step-3"))))
+                .then(Decision.finish("done")));
+        String why = r.steps().get(3).outcome();
+        assertContains(why, "one source ([API])");
+        assertContains(why, "steps from another kind of tool you already have: step-1 (DATABASE)");
     }
 
     @Test(description = "A requirement is settled once: no finding after it holds, no second 'holds', no 'holds' after a finding")
