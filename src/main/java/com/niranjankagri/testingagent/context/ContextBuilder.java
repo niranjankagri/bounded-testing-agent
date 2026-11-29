@@ -35,9 +35,11 @@ public final class ContextBuilder {
     private final String systemPrompt;
     private final String stablePart;
     private final String stableHash;
+    private final List<String> goalRequirements;
 
     public ContextBuilder(Goal goal, KnowledgeBase knowledge, List<ToolSpec> tools) {
         this.systemPrompt = resource("/prompts/agent-system.md");
+        this.goalRequirements = List.copyOf(goal.requirements());
         StringBuilder s = new StringBuilder();
         s.append("# Goal: ").append(goal.title()).append('\n').append(goal.objective()).append("\n\n");
         s.append("# Requirements (approved)\n");
@@ -96,6 +98,14 @@ public final class ContextBuilder {
             memory.accepted().forEach(a -> s.append("- ").append(a.finding().requirement()).append(": ")
                     .append(a.finding().title()).append(" (").append(a.step()).append(")\n"));
         }
+        if (!memory.checked().isEmpty()) {
+            s.append("\n# Requirements shown to hold\n");
+            memory.checked().forEach(c -> s.append("- ").append(c.check().requirement()).append(" (")
+                    .append(c.step()).append(")\n"));
+        }
+        List<String> open = goalRequirements.stream().filter(r -> !memory.covered().contains(r)).toList();
+        s.append("\nStill to settle (broken or holding): ").append(open.isEmpty() ? "none" : String.join(", ", open))
+                .append(".\n");
         if (!memory.rejected().isEmpty()) {
             s.append("\n# Findings turned down (gather what is missing or drop them)\n");
             memory.rejected().forEach(r -> s.append("- ").append(r).append('\n'));

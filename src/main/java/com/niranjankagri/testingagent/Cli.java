@@ -36,7 +36,7 @@ import java.util.stream.Stream;
  *   app [port] [defects]
  * </pre>
  * Ollama settings come from {@code OLLAMA_URL} (default http://localhost:11434) and {@code AGENT_MODEL}
- * (default qwen2.5:7b). {@code run} exits with 1 when a run fails the quality gate.
+ * (default qwen2.5:14b). {@code run} exits with 1 when a run fails the quality gate.
  */
 public final class Cli {
 
@@ -110,7 +110,7 @@ public final class Cli {
 
     private static ModelClient model(String kind) {
         String url = System.getenv().getOrDefault("OLLAMA_URL", "http://localhost:11434");
-        String name = System.getenv().getOrDefault("AGENT_MODEL", "qwen2.5:7b");
+        String name = System.getenv().getOrDefault("AGENT_MODEL", "qwen2.5:14b");
         return switch (kind) {
             case "replay" -> new RecordedClient(RECORDINGS);
             case "ollama" -> new OllamaClient(url, name);

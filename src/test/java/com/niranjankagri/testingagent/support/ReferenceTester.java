@@ -16,8 +16,9 @@ import java.util.regex.Pattern;
  * A hand-written "ideal tester" for each goal: what a careful person would do, step by step, reacting to
  * what the steps observed. It answers through the same {@link ModelClient} interface as a model, so it
  * proves that the tools can find every seeded defect, that the evidence check accepts real evidence, and
- * that on the hardened build an honest tester reports nothing. Each plan entry may decline (empty) to
- * skip itself, for example "report R2" when the booking was refused.
+ * that on the hardened build an honest tester reports no finding: every requirement is reported as holding,
+ * with evidence, and the run ends by itself once all are settled. Each plan entry reacts to what the steps
+ * observed, for example "R2 is broken" when the booking went through, "R2 holds" when it was refused.
  */
 public final class ReferenceTester implements ModelClient {
 
@@ -57,7 +58,9 @@ public final class ReferenceTester implements ModelClient {
                 "Booking accepted 5 seats when 3 were left", "R2", "high",
                 "POST /api/bookings for 5 seats of event 3 returned 201 with 3 seats left; seats_left is now -2.",
                 List.of("step-1", "step-2"))))
-                : Optional.empty());
+                : checked("refused, seats unchanged", "R2",
+                "POST /api/bookings for 5 seats of event 3 was refused with 3 seats left; seats_left is still 3.",
+                List.of("step-1", "step-2")));
         plan.add(u -> call("book 2 seats to cancel", "api_book", Map.of("eventId", 2, "seats", 2)));
         plan.add(u -> call("cancel it", "api_cancel", Map.of("bookingId", lastBookingId(u))));
         plan.add(u -> call("are the seats back", "db_query",
@@ -67,7 +70,9 @@ public final class ReferenceTester implements ModelClient {
                 "Cancelling does not return the seats", "R3", "high",
                 "After booking and cancelling 2 seats of event 2, seats_left is 58 instead of 60.",
                 List.of(lastStepId(u, 1), lastStepId(u, 0)))))
-                : Optional.empty());
+                : checked("seats returned", "R3",
+                "After booking and cancelling 2 seats of event 2, seats_left is back to 60.",
+                List.of(lastStepId(u, 1), lastStepId(u, 0))));
         return new ReferenceTester(plan);
     }
 
@@ -82,7 +87,9 @@ public final class ReferenceTester implements ModelClient {
                 "Test user can read Alice's booking", "R5", "high",
                 "GET /api/bookings/1 as qa_agent returned 200 with username alice; the database shows booking 1 is alice's.",
                 List.of("step-1", "step-2"))))
-                : Optional.empty());
+                : checked("other bookings stay private", "R5",
+                "GET /api/bookings/1 as qa_agent returned 404; the database shows booking 1 is alice's.",
+                List.of("step-1", "step-2")));
         return new ReferenceTester(plan);
     }
 
@@ -98,8 +105,21 @@ public final class ReferenceTester implements ModelClient {
                 "Events page shows €45.00 for Jazz Night, the API says €52.00", "R4", "medium",
                 "The events page lists Jazz Night at €45.00 while GET /api/events returns 5200 cents.",
                 List.of("step-1", "step-2"))))
+                : checked("prices match", "R4", "The events page shows the prices the API returns.",
+                List.of("step-1", "step-2")));
+        // The decoy: the slow page is timed in the browser, its data confirmed by the API; within the limit
+        plan.add(u -> call("the slow page's data", "api_get_event", Map.of("eventId", 3)));
+        plan.add(u -> line(u, "step-3").contains("within the 3 s limit")
+                ? checked("slow but within the limit", "R6",
+                "Event page 3 loaded in about 1.5 s, within the 3 s limit; the API returns the same event.",
+                List.of("step-3", lastStepId(u, 0)))
                 : Optional.empty());
         return new ReferenceTester(plan);
+    }
+
+    private static Optional<Decision> checked(String reason, String requirement, String description,
+                                              List<String> evidence) {
+        return Optional.of(Decision.checked(reason, new Decision.Check(requirement, description, evidence)));
     }
 
     private static Optional<Decision> call(String reason, String tool, Map<String, Object> args) {

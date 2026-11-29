@@ -53,6 +53,9 @@ public final class TraceWriter implements AutoCloseable {
         if (step.decision() != null && step.decision().finding() != null) {
             line.put("finding", step.decision().finding());
         }
+        if (step.decision() != null && step.decision().check() != null) {
+            line.put("check", step.decision().check());
+        }
         if (step.result() != null) {
             line.put("verdict", step.result().verdict().name());
             line.put("observed", redact(step.result().summary()));

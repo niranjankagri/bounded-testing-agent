@@ -7,18 +7,20 @@ import java.util.Map;
 
 /**
  * What the model decides at one step, as typed data (the model answers in JSON that must match
- * {@link #SCHEMA}). Exactly one of four moves:
+ * {@link #SCHEMA}). Exactly one of five moves:
  * <ul>
  *   <li>{@code CALL_TOOL}: one tool call ({@code tool} + {@code arguments});</li>
  *   <li>{@code REPORT_FINDING}: a finding with the steps that prove it (checked before it is accepted);</li>
+ *   <li>{@code REPORT_CHECKED}: a requirement that holds, with the steps that show it (checked the same way);
+ *       without it a model has nowhere to put a pass and reports it as a finding;</li>
  *   <li>{@code FINISH}: the goal is covered, with a summary;</li>
  *   <li>{@code ASK_CLARIFICATION}: the agent cannot go on without a person ({@code message} says why).</li>
  * </ul>
  */
 public record Decision(Action action, String reason, String tool, Map<String, Object> arguments, Finding finding,
-                       String message) {
+                       Check check, String message) {
 
-    public enum Action { CALL_TOOL, REPORT_FINDING, FINISH, ASK_CLARIFICATION }
+    public enum Action { CALL_TOOL, REPORT_FINDING, REPORT_CHECKED, FINISH, ASK_CLARIFICATION }
 
     /**
      * A finding as the model proposes it.
@@ -32,24 +34,41 @@ public record Decision(Action action, String reason, String tool, Map<String, Ob
         }
     }
 
+    /**
+     * A requirement the model checked and found holding.
+     *
+     * @param requirement the requirement id (R1..R6)
+     * @param description what the steps showed, with the numbers
+     * @param evidence    step ids whose observations show it holds
+     */
+    public record Check(String requirement, String description, List<String> evidence) {
+        public Check {
+            evidence = evidence == null ? List.of() : List.copyOf(evidence);
+        }
+    }
+
     public Decision {
         arguments = arguments == null ? Map.of() : arguments;
     }
 
     public static Decision callTool(String reason, String tool, Map<String, Object> arguments) {
-        return new Decision(Action.CALL_TOOL, reason, tool, arguments, null, null);
+        return new Decision(Action.CALL_TOOL, reason, tool, arguments, null, null, null);
     }
 
     public static Decision report(String reason, Finding finding) {
-        return new Decision(Action.REPORT_FINDING, reason, null, null, finding, null);
+        return new Decision(Action.REPORT_FINDING, reason, null, null, finding, null, null);
+    }
+
+    public static Decision checked(String reason, Check check) {
+        return new Decision(Action.REPORT_CHECKED, reason, null, null, null, check, null);
     }
 
     public static Decision finish(String summary) {
-        return new Decision(Action.FINISH, summary, null, null, null, summary);
+        return new Decision(Action.FINISH, summary, null, null, null, null, summary);
     }
 
     public static Decision ask(String question) {
-        return new Decision(Action.ASK_CLARIFICATION, question, null, null, null, question);
+        return new Decision(Action.ASK_CLARIFICATION, question, null, null, null, null, question);
     }
 
     /**
@@ -63,7 +82,7 @@ public record Decision(Action action, String reason, String tool, Map<String, Ob
             "type", "object",
             "properties", ordered(
                     "action", ordered("type", "string",
-                            "enum", List.of("CALL_TOOL", "REPORT_FINDING", "FINISH", "ASK_CLARIFICATION")),
+                            "enum", List.of("CALL_TOOL", "REPORT_FINDING", "REPORT_CHECKED", "FINISH", "ASK_CLARIFICATION")),
                     "reason", ordered("type", "string"),
                     "tool", ordered("type", "string"),
                     "arguments", ordered("type", "object"),
@@ -74,6 +93,11 @@ public record Decision(Action action, String reason, String tool, Map<String, Ob
                             "description", ordered("type", "string"),
                             "evidence", ordered("type", "array", "items", ordered("type", "string"))),
                             "required", List.of("title", "requirement", "severity", "description", "evidence")),
+                    "check", ordered("type", "object", "properties", ordered(
+                            "requirement", ordered("type", "string"),
+                            "description", ordered("type", "string"),
+                            "evidence", ordered("type", "array", "items", ordered("type", "string"))),
+                            "required", List.of("requirement", "description", "evidence")),
                     "message", ordered("type", "string")),
             "required", List.of("action", "reason"));
 

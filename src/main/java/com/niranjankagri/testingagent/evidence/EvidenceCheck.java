@@ -10,17 +10,17 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Decides whether a proposed finding is proved. A model can claim anything; a finding is only accepted when the run's
- * own steps back it:
+ * Decides whether a claim is proved: a finding (a requirement is broken) or a check (it holds). A model can
+ * claim anything; a claim is only accepted when the run's own steps back it:
  * <ol>
  *   <li>it names a requirement that exists in the approved knowledge, and one the goal covers;</li>
+ *   <li>the requirement is not settled yet: a requirement is either broken or holding, once;</li>
  *   <li>it cites at least two steps of this run that exist and whose tool call really ran;</li>
  *   <li>those steps come from at least two different tool families (for example the API said one thing and
- *       the database shows another), so one misleading observation is not enough;</li>
- *   <li>it is not a repeat of a finding already accepted for the same requirement.</li>
+ *       the database shows another), so one misleading observation is not enough.</li>
  * </ol>
  * What this cannot check is whether the observations mean what the model says they mean: that is what
- * the person approving the bug report is for.
+ * the person approving the bug report is for, and what the scorecard measures against expected results.
  */
 public final class EvidenceCheck {
 
@@ -39,16 +39,30 @@ public final class EvidenceCheck {
      * @return why the finding is not supported, or {@code null} when it is
      */
     public String problem(Decision.Finding finding, RunMemory memory) {
-        if (finding.requirement() == null || !knowledge.hasRequirement(finding.requirement())) {
-            return "names no known requirement (" + finding.requirement() + ")";
+        return problem(finding.requirement(), finding.evidence(), memory);
+    }
+
+    /**
+     * @return why the check is not supported, or {@code null} when it is
+     */
+    public String problem(Decision.Check check, RunMemory memory) {
+        return problem(check.requirement(), check.evidence(), memory);
+    }
+
+    private String problem(String requirement, List<String> evidence, RunMemory memory) {
+        if (requirement == null || !knowledge.hasRequirement(requirement)) {
+            return "names no known requirement (" + requirement + ")";
         }
-        if (!goalRequirements.contains(finding.requirement())) {
-            return finding.requirement() + " is outside this goal (" + goalRequirements + ")";
+        if (!goalRequirements.contains(requirement)) {
+            return requirement + " is outside this goal (" + goalRequirements + ")";
         }
-        if (memory.accepted().stream().anyMatch(a -> a.finding().requirement().equals(finding.requirement()))) {
-            return "a finding for " + finding.requirement() + " was already accepted";
+        if (memory.accepted().stream().anyMatch(a -> a.finding().requirement().equals(requirement))) {
+            return "a finding for " + requirement + " was already accepted";
         }
-        List<String> cited = finding.evidence().stream().distinct().toList();
+        if (memory.checked().stream().anyMatch(c -> c.check().requirement().equals(requirement))) {
+            return requirement + " was already reported as holding";
+        }
+        List<String> cited = evidence.stream().distinct().toList();
         if (cited.size() < MIN_STEPS) {
             return "cites " + cited.size() + " step(s); at least " + MIN_STEPS + " are needed";
         }

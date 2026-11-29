@@ -24,7 +24,7 @@ public final class OllamaClient implements ModelClient {
 
     /**
      * @param url   Ollama, e.g. {@code http://localhost:11434}
-     * @param model e.g. {@code qwen2.5:7b}
+     * @param model e.g. {@code qwen2.5:14b}
      */
     public OllamaClient(String url, String model) {
         this.url = url;

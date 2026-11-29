@@ -17,7 +17,7 @@ on:
         default: false
       model:
         description: "Ollama model"
-        default: "qwen2.5:7b"
+        default: "qwen2.5:14b"
 
 concurrency:
   group: model-agent-${{ github.ref }}
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  AGENT_MODEL: ${{ inputs.model || 'qwen2.5:7b' }}
+  AGENT_MODEL: ${{ inputs.model || 'qwen2.5:14b' }}
   OLLAMA_URL: http://localhost:11434
 
 jobs:

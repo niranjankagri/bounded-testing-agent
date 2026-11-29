@@ -35,7 +35,7 @@ public final class RunReport {
 
         s.append("## Findings (").append(r.findings().size()).append(")\n\n");
         if (r.findings().isEmpty()) {
-            s.append("None: every requirement this goal covers held.\n\n");
+            s.append("None.\n\n");
         }
         for (RunMemory.AcceptedFinding f : r.findings()) {
             s.append("### ").append(f.finding().requirement()).append(": ").append(f.finding().title())
@@ -54,6 +54,18 @@ public final class RunReport {
                     }
                 });
             }
+            s.append('\n');
+        }
+        s.append("## Shown to hold (").append(r.checked().size()).append(")\n\n");
+        if (r.checked().isEmpty()) {
+            s.append("None.\n\n");
+        }
+        for (RunMemory.CheckedRequirement c : r.checked()) {
+            s.append("- **").append(c.check().requirement()).append("** ")
+                    .append(c.check().description().replace("\n", " ")).append(" (")
+                    .append(String.join(", ", c.check().evidence())).append(")\n");
+        }
+        if (!r.checked().isEmpty()) {
             s.append('\n');
         }
         if (!r.rejectedFindings().isEmpty()) {
