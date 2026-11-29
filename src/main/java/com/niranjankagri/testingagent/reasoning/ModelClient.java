@@ -15,7 +15,7 @@ public interface ModelClient {
      * @param system      system prompt
      * @param user        the context for this step
      * @param stableHash  hash of the parts that must not change between recording and replay (system
-     *                    prompt, goal, tools, knowledge); a replay with a different hash fails
+     *                    prompt, goal, tools, knowledge, answer format); a replay with a different hash fails
      */
     record Prompt(String runKey, int step, String system, String user, String stableHash) {
     }

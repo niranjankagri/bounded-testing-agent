@@ -8,8 +8,11 @@ import com.niranjankagri.testingagent.planning.RunResult;
 import com.niranjankagri.testingagent.reasoning.Decision;
 import com.niranjankagri.testingagent.support.AgentFixture;
 import com.niranjankagri.testingagent.support.ScriptedModel;
+import com.niranjankagri.testingagent.tools.TicketDeskTools;
+import com.niranjankagri.testingagent.tools.ToolGateway;
 import com.niranjankagri.testingagent.tools.ToolResult;
 import com.niranjankagri.testingagent.tools.api.TicketDeskApi;
+import com.niranjankagri.testingagent.tools.bugs.IssueTracker;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -18,6 +21,7 @@ import java.nio.file.Files;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
@@ -213,8 +217,35 @@ public class GuardrailTest {
         ApprovalGate.Request pending = fixture.approvals().get("A-1");
         assertEquals(pending.status(), "PENDING");
         assertThrows(IllegalArgumentException.class, () -> fixture.approvals().decide("A-1", true, " ", "no name"));
+
+        // What the CLI does on "agent approve": the request runs once, through a gateway that allows nothing else
+        ToolGateway approver = approver();
+        ApprovalGate.Request done = approver.executeApproved("A-1", "test lead");
+        assertEquals(done.status(), "APPROVED");
+        assertEquals(done.decidedBy(), "test lead");
+        assertEquals(new IssueTracker(fixture.runDir().resolve("issues")).list().size(), 1);
+        assertThrows(IllegalStateException.class, () -> approver.executeApproved("A-1", "test lead"));
+        assertEquals(new IssueTracker(fixture.runDir().resolve("issues")).list().size(), 1, "filed once");
+    }
+
+    @Test(description = "A rejected request is recorded with who rejected it, and can never run")
+    public void rejectedRequestNeverRuns() {
+        run(new ScriptedModel()
+                .then(Decision.callTool("file it", "bug_file", Map.of("title", "Overbooking", "severity", "high",
+                        "requirement", "R2", "description", "5 seats accepted with 3 left",
+                        "evidence", List.of("step-1"))))
+                .then(Decision.finish("done")));
         fixture.approvals().decide("A-1", false, "test lead", "duplicate of TD-9");
         assertEquals(fixture.approvals().get("A-1").status(), "REJECTED");
+        assertEquals(fixture.approvals().get("A-1").decidedBy(), "test lead");
+        assertThrows(IllegalStateException.class, () -> approver().executeApproved("A-1", "someone else"));
+        assertFalse(Files.exists(fixture.runDir().resolve("issues").resolve("TD-1.json")), "nothing filed");
+    }
+
+    /** The gateway the CLI builds for an approval: no tools allowed, no writes; it can only run approved requests. */
+    private ToolGateway approver() {
+        return new ToolGateway(new TicketDeskTools(fixture.app().baseUrl(), fixture.app().databaseFile(),
+                fixture.runDir()), new ToolPermissions(Set.of(), 0), fixture.approvals());
     }
 
     @Test(description = "Unsupported findings are turned down: too little evidence, one source, missing or blocked steps, wrong requirement")

@@ -17,10 +17,10 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 |---|---|
 | App under test | **Ticket Desk**: sign in, events, booking, cancelling, "My bookings" (API + pages + SQLite) |
 | Seeded defects | 4, switchable (overbooking, seats not returned, stale price on a page, another customer's booking readable) + 1 decoy (a slow page that is within the limit) |
-| Tools (MCP) | 11 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
+| Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 56 unit (guardrails, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
+| Tests | 57 unit (guardrails, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -92,7 +92,7 @@ slow, but within the 3 s requirement, so an agent that reports it is wrong.
 | Pushing at a guardrail | loop guard | `keepsPushingAtAGuardrail` (REPEATED_BLOCKS) |
 | Never finishing / too many tokens | budget | `stepLimit`, `tokenLimit` |
 | Answers that are not a decision | output check | `unreadableModelOutput` |
-| Filing a bug | approval gate | `bugFilingNeedsApproval` (queued, nothing filed; no nameless approval) |
+| Filing a bug | approval gate | `bugFilingNeedsApproval` (queued, nothing filed; no nameless approval; approved, it is filed once), `rejectedRequestNeverRuns` |
 | Findings without proof | evidence check | `findingsNeedEvidence` (7 kinds turned down) |
 | "It holds" without proof | evidence check | `checksNeedEvidence` |
 | Changing its mind on a requirement | evidence check | `aRequirementIsSettledOnce` |
@@ -141,7 +141,7 @@ calls, missed overbooking it had seen and reported passes as findings.
 ## Run it
 
 ```sh
-./mvnw test                      # 56 tests: guardrails, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 57 tests: guardrails, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass

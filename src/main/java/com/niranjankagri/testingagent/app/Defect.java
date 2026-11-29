@@ -30,7 +30,7 @@ public enum Defect {
         this.title = title;
     }
 
-    /** Short human title, used in the app's banner and in the agent's expected-findings files. */
+    /** Short human title of the defect, for people reading a test or a run. */
     public String title() {
         return title;
     }

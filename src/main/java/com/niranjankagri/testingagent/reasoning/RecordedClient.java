@@ -7,9 +7,9 @@ import java.nio.file.Path;
  * Replays a recorded run instead of asking a model, so CI runs the whole agent (real app, real tools,
  * real guardrails) without a model and gets the same decisions every time.
  *
- * <p>A recording only fits the prompt it was made for. If the system prompt, the goal, the tools or the
- * knowledge changed since, the stable hash differs and the replay fails loudly instead of replaying
- * decisions made for a different question.
+ * <p>A recording only fits the prompt it was made for. If the system prompt, the goal, the tools, the
+ * knowledge or the answer format changed since, the stable hash differs and the replay fails loudly
+ * instead of replaying decisions made for a different question.
  */
 public final class RecordedClient implements ModelClient {
 
@@ -30,8 +30,8 @@ public final class RecordedClient implements ModelClient {
         Recording r = Recording.read(file);
         if (!r.stableHash().equals(prompt.stableHash())) {
             throw new StaleRecordingException("Recording " + file + " was made for a different prompt (hash "
-                    + r.stableHash() + ", now " + prompt.stableHash() + "): the system prompt, goal, tools or "
-                    + "knowledge changed. Record it again.");
+                    + r.stableHash() + ", now " + prompt.stableHash() + "): the system prompt, goal, tools, "
+                    + "knowledge or answer format changed. Record it again.");
         }
         model = r.model() + " (replayed)";
         return new Reply(Decisions.parse(r.raw()), r.raw(), r.inputTokens(), r.outputTokens(), r.latencyMs(),

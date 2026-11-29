@@ -10,7 +10,8 @@ import java.util.Optional;
 
 /**
  * What the agent remembers within one run: every step so far with what was decided and observed,
- * the findings accepted or rejected, and the requirements checked and found holding. It lives for one run only; the next run starts empty.
+ * the findings accepted or rejected, and the requirements checked and found holding. It lives for one run
+ * only; the next run starts empty.
  */
 public final class RunMemory {
 
