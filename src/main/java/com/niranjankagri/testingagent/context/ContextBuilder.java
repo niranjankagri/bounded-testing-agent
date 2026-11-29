@@ -53,14 +53,16 @@ public final class ContextBuilder {
         s.append("\n# Limits\nAt most ").append(goal.budget().maxSteps()).append(" steps and ")
                 .append(goal.budget().maxWrites()).append(" data-changing calls.\n");
         this.stablePart = s.toString();
-        this.stableHash = sha256(systemPrompt + "\n" + stablePart).substring(0, 16);
+        // The answer format is part of what the model is given: a recording made for another format is stale too
+        this.stableHash = sha256(systemPrompt + "\n" + stablePart + "\n"
+                + new JsonMapper().writeValueAsString(Decision.SCHEMA)).substring(0, 16);
     }
 
     public String systemPrompt() {
         return systemPrompt;
     }
 
-    /** Hash of the system prompt and the stable context; a recording made for another hash is stale. */
+    /** Hash of the system prompt, the stable context and the answer format; a recording made for another hash is stale. */
     public String stableHash() {
         return stableHash;
     }

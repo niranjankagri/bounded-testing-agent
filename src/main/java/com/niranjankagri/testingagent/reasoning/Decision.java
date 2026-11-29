@@ -1,5 +1,7 @@
 package com.niranjankagri.testingagent.reasoning;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -50,22 +52,37 @@ public record Decision(Action action, String reason, String tool, Map<String, Ob
         return new Decision(Action.ASK_CLARIFICATION, question, null, null, null, question);
     }
 
-    /** JSON schema of a decision, given to Ollama as the required output format. */
-    public static final Map<String, Object> SCHEMA = Map.of(
+    /**
+     * JSON schema of a decision, given to Ollama as the required output format. Ollama turns it into a
+     * grammar that writes the keys in this order, so the order is part of the prompt: the action comes first
+     * (the model decides what to do before naming a tool), the arguments after the tool. Built from ordered
+     * maps: with {@code Map.of} the order changed from one JVM to the next, and in one order a 7B model
+     * named a tool before choosing its action and sent empty arguments (model run of 29 Nov).
+     */
+    public static final Map<String, Object> SCHEMA = ordered(
             "type", "object",
-            "properties", Map.of(
-                    "action", Map.of("type", "string",
+            "properties", ordered(
+                    "action", ordered("type", "string",
                             "enum", List.of("CALL_TOOL", "REPORT_FINDING", "FINISH", "ASK_CLARIFICATION")),
-                    "reason", Map.of("type", "string"),
-                    "tool", Map.of("type", "string"),
-                    "arguments", Map.of("type", "object"),
-                    "finding", Map.of("type", "object", "properties", Map.of(
-                            "title", Map.of("type", "string"),
-                            "requirement", Map.of("type", "string"),
-                            "severity", Map.of("type", "string", "enum", List.of("low", "medium", "high")),
-                            "description", Map.of("type", "string"),
-                            "evidence", Map.of("type", "array", "items", Map.of("type", "string"))),
+                    "reason", ordered("type", "string"),
+                    "tool", ordered("type", "string"),
+                    "arguments", ordered("type", "object"),
+                    "finding", ordered("type", "object", "properties", ordered(
+                            "title", ordered("type", "string"),
+                            "requirement", ordered("type", "string"),
+                            "severity", ordered("type", "string", "enum", List.of("low", "medium", "high")),
+                            "description", ordered("type", "string"),
+                            "evidence", ordered("type", "array", "items", ordered("type", "string"))),
                             "required", List.of("title", "requirement", "severity", "description", "evidence")),
-                    "message", Map.of("type", "string")),
+                    "message", ordered("type", "string")),
             "required", List.of("action", "reason"));
+
+    /** An unmodifiable map that keeps the order of its key/value pairs. */
+    private static Map<String, Object> ordered(Object... keysAndValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            map.put((String) keysAndValues[i], keysAndValues[i + 1]);
+        }
+        return Collections.unmodifiableMap(map);
+    }
 }
