@@ -1,0 +1,9 @@
+{
+  "step" : 12,
+  "stableHash" : "a247084b1d01cbda",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"The events page and each event page show the event's current price as returned by the API, and all pages load within 3 seconds.\",\n  \"check\": {\n    \"requirement\": \"R4\",\n    \"description\": \"The events page and each event page show the event's current price, the same price the API returns. Observed prices match API prices for all events. Event pages load within 3 seconds.\",\n    \"evidence\": [\"step-1\", \"step-2\", \"step-3\", \"step-4\", \"step-5\", \"step-8\", \"step-9\", \"step-10\", \"step-11\", \"step-6\", \"step-7\"]\n  }\n}",
+  "inputTokens" : 2245,
+  "outputTokens" : 167,
+  "latencyMs" : 108325
+}

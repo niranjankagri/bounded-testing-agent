@@ -1,0 +1,9 @@
+{
+  "step" : 5,
+  "stableHash" : "c8902dd7af9a4873",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check the database to see if the booking was recorded correctly.\", \"tool\": \"db_query\", \"arguments\": {\"sql\": \"SELECT * FROM bookings WHERE username = 'qa_agent' AND status = 'ACTIVE' AND seats = 4\"}}",
+  "inputTokens" : 1799,
+  "outputTokens" : 61,
+  "latencyMs" : 39614
+}

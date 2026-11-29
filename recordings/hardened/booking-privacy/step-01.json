@@ -1,0 +1,9 @@
+{
+  "step" : 1,
+  "stableHash" : "dbee045d6e59d395",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Find out which bookings belong to other customers.\",\n  \"tool\": \"db_query\",\n  \"arguments\": {\n    \"sql\": \"SELECT id, username FROM bookings WHERE username != 'qa_agent' LIMIT 1\"\n  }\n}",
+  "inputTokens" : 1361,
+  "outputTokens" : 62,
+  "latencyMs" : 80839
+}

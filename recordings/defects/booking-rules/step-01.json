@@ -1,0 +1,9 @@
+{
+  "step" : 1,
+  "stableHash" : "c8902dd7af9a4873",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Start by listing all events to know which one to book.\",\n  \"tool\": \"api_list_events\",\n  \"arguments\": {}\n}",
+  "inputTokens" : 1488,
+  "outputTokens" : 42,
+  "latencyMs" : 75792
+}
