@@ -17,8 +17,8 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Builds what the model reads at each step from the goal, the approved knowledge, the tools and the run so far into
- * the text the model reads at each step. The first part (goal, requirements, history, tools) is the same at
+ * Builds the text the model reads at each step from the goal, the approved knowledge, the tools and the run so
+ * far. The first part (goal, requirements, history, tools) is the same at
  * every step and is what recordings are tied to ({@link #stableHash()}); the second part is this run's
  * memory and changes every step.
  */
@@ -27,7 +27,7 @@ public final class ContextBuilder {
     /** Longest tool summary the model sees; the full result stays in the trace. */
     static final int MAX_SUMMARY = 700;
 
-    /** Sorted keys: the schemas use Map.of inside, whose order changes from one JVM to the next. */
+    /** Sorted keys: a second guarantee, next to the ordered schemas, that the prompt text is the same in every JVM. */
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(tools.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .build();

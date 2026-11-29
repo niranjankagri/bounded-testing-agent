@@ -38,7 +38,9 @@ public final class AgentFixture implements AutoCloseable {
         this.runDir = Path.of("target", "test-runs", name).toAbsolutePath();
         this.app = TicketDeskApp.start(0, runDir.resolve("ticketdesk.db"), defects);
         this.approvals = new ApprovalGate(runDir.resolve("approvals"), Clock.systemUTC());
-        deleteApprovals();
+        // A run folder is reused by the next run of the same test: clear what an earlier run queued or filed
+        deleteFiles("approvals");
+        deleteFiles("issues");
     }
 
     /** Runs a goal with a model against this app. */
@@ -70,8 +72,8 @@ public final class AgentFixture implements AutoCloseable {
         return Goal.load(Path.of("goals", id + ".json"));
     }
 
-    private void deleteApprovals() {
-        java.io.File[] files = runDir.resolve("approvals").toFile().listFiles();
+    private void deleteFiles(String folder) {
+        java.io.File[] files = runDir.resolve(folder).toFile().listFiles();
         if (files != null) {
             for (java.io.File f : files) {
                 f.delete();

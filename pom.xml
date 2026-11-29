@@ -24,7 +24,7 @@
           from recorded model decisions).
         -->
         <suite>unit</suite>
-        <!-- Arguments for the CLI: mvnw -q compile exec:exec@cli -Dcli="run goals/booking-limits.md" -->
+        <!-- Arguments for the CLI: mvnw -q test-compile exec:exec@cli -Dcli="run booking-rules" -->
         <cli>help</cli>
     </properties>
 
