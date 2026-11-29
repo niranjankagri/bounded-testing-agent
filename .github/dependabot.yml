@@ -12,7 +12,7 @@ updates:
         update-types: [minor, patch]
     ignore:
       # Surefire 3.6 removed suiteXmlFiles, which runs this project's TestNG suites
-      # (PR #4 failed: "Parameter suiteXmlFiles is not supported since 3.6.0")
+      # (the update failed in another of these projects: "Parameter suiteXmlFiles is not supported since 3.6.0")
       - dependency-name: org.apache.maven.plugins:maven-surefire-plugin
         versions: [">= 3.6.0"]
 
