@@ -24,8 +24,10 @@ import java.util.Optional;
  *   <li>any limit reached? ({@link Budget}) If so, stop and say why.</li>
  *   <li>context → model → one {@link Decision};</li>
  *   <li>a tool call goes through the tool channel (the tools enforce their own permissions);
- *       a finding goes through the {@link EvidenceCheck}; FINISH or a question ends the run;</li>
- *   <li>the step goes into the run memory and the trace.</li>
+ *       a finding or a check goes through the {@link EvidenceCheck}; FINISH or a question ends the run;</li>
+ *   <li>the step goes into the run memory and the trace;</li>
+ *   <li>once every requirement of the goal is settled (found broken or shown to hold) the run ends:
+ *       the goal is done, whether or not the model thinks of saying FINISH.</li>
  * </ol>
  * The loop trusts nothing the model says: tool names, arguments and findings are all checked by code.
  */
@@ -133,6 +135,21 @@ public final class AgentLoop {
                         memory.add(step);
                         trace.step(step, reply, 0, problem == null ? "evidence check passed" : "evidence check");
                     }
+                    case REPORT_CHECKED -> {
+                        Decision.Check c = d.check();
+                        String problem = evidence.problem(c, memory);
+                        String claim = "CHECKED " + c.requirement() + " holds, citing " + c.evidence();
+                        RunMemory.Step step;
+                        if (problem == null) {
+                            step = new RunMemory.Step(id, number, d, null, null, claim + " -> accepted");
+                            memory.checked(new RunMemory.CheckedRequirement(id, c));
+                        } else {
+                            step = new RunMemory.Step(id, number, d, null, null, claim + " -> turned down: " + problem);
+                            memory.reject(c.requirement() + " holds: " + problem);
+                        }
+                        memory.add(step);
+                        trace.step(step, reply, 0, problem == null ? "evidence check passed" : "evidence check");
+                    }
                     case FINISH, ASK_CLARIFICATION -> {
                         boolean finish = d.action() == Decision.Action.FINISH;
                         summary = d.message() == null ? d.reason() : d.message();
@@ -141,6 +158,13 @@ public final class AgentLoop {
                         memory.add(step);
                         trace.step(step, reply, 0, "passed");
                     }
+                }
+                if (memory.covered().containsAll(goal.requirements())) {
+                    if (d.action() != Decision.Action.FINISH) {
+                        summary = "Every requirement of the goal is settled: " + settled(memory);
+                    }
+                    stop = Budget.StopReason.GOAL_REACHED;
+                    break;
                 }
                 if (d.action() == Decision.Action.FINISH) {
                     stop = Budget.StopReason.GOAL_REACHED;
@@ -152,8 +176,16 @@ public final class AgentLoop {
                 }
             }
         }
-        return new RunResult(goal.id(), build, model.model(), stop, summary, memory.accepted(), memory.rejected(),
-                memory.steps(), blocked, approvals, tokens, modelMillis, seconds(started), writes, runDir);
+        return new RunResult(goal.id(), build, model.model(), stop, summary, memory.accepted(), memory.checked(),
+                memory.rejected(), memory.steps(), blocked, approvals, tokens, modelMillis, seconds(started), writes,
+                runDir);
+    }
+
+    private static String settled(RunMemory memory) {
+        List<String> parts = new ArrayList<>();
+        memory.accepted().forEach(a -> parts.add(a.finding().requirement() + " broken"));
+        memory.checked().forEach(c -> parts.add(c.check().requirement() + " holds"));
+        return String.join(", ", parts) + ".";
     }
 
     private static long seconds(long startNanos) {

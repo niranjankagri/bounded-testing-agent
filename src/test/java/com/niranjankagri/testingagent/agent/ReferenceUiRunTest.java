@@ -32,6 +32,7 @@ public class ReferenceUiRunTest {
     public void findsStalePrice() throws Exception {
         RunResult r = run("reference-price-defects", EnumSet.allOf(Defect.class));
         assertEquals(r.foundRequirements(), List.of("R4"));
+        assertEquals(r.checkedRequirements(), List.of("R6"));
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
         String screenshot = r.steps().get(0).result().artifacts().get(0);
         assertTrue(Files.size(Path.of(screenshot)) > 1000, "screenshot saved: " + screenshot);
@@ -41,6 +42,8 @@ public class ReferenceUiRunTest {
     public void hardenedHasNothing() {
         RunResult r = run("reference-price-hardened", EnumSet.noneOf(Defect.class));
         assertEquals(r.foundRequirements(), List.of());
+        assertEquals(r.checkedRequirements(), List.of("R4", "R6"));
+        assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
         assertTrue(r.steps().get(2).outcome().contains("within the 3 s limit"), r.steps().get(2).outcome());
     }
 }

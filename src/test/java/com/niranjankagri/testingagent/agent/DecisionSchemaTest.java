@@ -25,7 +25,7 @@ public class DecisionSchemaTest {
         Map<String, Object> properties = (Map<String, Object>) Decision.SCHEMA.get("properties");
 
         assertEquals(List.copyOf(properties.keySet()),
-                List.of("action", "reason", "tool", "arguments", "finding", "message"));
+                List.of("action", "reason", "tool", "arguments", "finding", "check", "message"));
     }
 
     @Test

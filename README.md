@@ -28,14 +28,16 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
    use and its limits. People write goals; the agent cannot change them.
 2. **Context.** `ContextBuilder` gives the model the goal, the approved requirements and defect history
    (`knowledge/`, read-only), the tool list, and every step of the run so far.
-3. **Decision.** The model answers with exactly one typed `Decision`: call a tool, report a finding, finish,
-   or ask a person. Ollama is forced to answer in that JSON shape; anything else is ignored and counted.
+3. **Decision.** The model answers with exactly one typed `Decision`: call a tool, report a finding (a
+   requirement is broken), report a check (it holds), finish, or ask a person. Ollama is forced to answer in
+   that JSON shape, keys in a fixed order; anything else is ignored and counted.
 4. **Tool call.** The call goes over MCP to the tool server, a separate process. Its `ToolGateway` checks every
    call the same way: tool allowed for this goal? arguments match the schema? SQL read-only? write limit left?
    Sensitive calls (`bug_file`) are queued for a person instead of running.
-5. **Finding.** `EvidenceCheck` accepts a finding only when it cites at least two executed steps from two
-   different kinds of tool (for example the API said one thing and the database shows another), names a
-   requirement this goal covers, and is not a repeat.
+5. **Finding or check.** `EvidenceCheck` accepts either only when it cites at least two executed steps from
+   two different kinds of tool (for example the API said one thing and the database shows another), names a
+   requirement this goal covers, and that requirement is not settled yet. Once every requirement of the goal
+   is settled, broken or holding, the run ends.
 6. **Limits.** Before every step `Budget` checks steps, tokens and time, and stops a stuck model: the same call
    three times, three refusals in a row, two unreadable answers.
 7. **Trace and report.** Every step is a line in `trace.jsonl` (decision, arguments, verdict, latency, tokens;
@@ -92,22 +94,27 @@ slow, but within the 3 s requirement, so an agent that reports it is wrong.
 | Answers that are not a decision | output check | `unreadableModelOutput` |
 | Filing a bug | approval gate | `bugFilingNeedsApproval` (queued, nothing filed; no nameless approval) |
 | Findings without proof | evidence check | `findingsNeedEvidence` (7 kinds turned down) |
+| "It holds" without proof | evidence check | `checksNeedEvidence` |
+| Changing its mind on a requirement | evidence check | `aRequirementIsSettledOnce` |
+| Never stopping once done | agent loop | `settlingEveryRequirementEndsTheRun` |
 | Secrets in the trace | redaction | `traceHasNoSecrets` |
 
 Mutation check: weakening the write limit (`>=` → `>`) or the evidence rule (2 families → 1) turns exactly
 the matching test red.
 
 A hand-written **reference tester** (`ReferenceTester`) goes through the same loop: it finds exactly R2 + R3,
-R4 and R5 on the defect build and nothing on the hardened build. That proves the tools and the evidence
+R4 and R5 on the defect build, and on the hardened build reports every requirement as holding, with evidence
+(including the slow page, R6, which is within its limit). That proves the tools and the evidence
 check work before any model is involved.
 
 ## A real model
 
 `model-agent.yml` runs every goal on both builds with a local model (Ollama on the GitHub runner, default
-`qwen2.5:7b`, temperature 0), scored by the same gate. With `record=true` it saves each decision as
+`qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. `qwen2.5:7b` was
+tried first: it repeated calls, missed overbooking it had seen and reported passes as findings. With `record=true` it saves each decision as
 `recordings/<build>/<goal>/step-NN.json`. Reviewed and committed, those recordings are what CI replays:
 the model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check) runs for real.
-A recording is tied to a hash of the system prompt, goal, tools and knowledge, so changing any of them makes
+A recording is tied to a hash of the system prompt, goal, tools, knowledge and answer format, so changing any of them makes
 the replay fail loudly instead of replaying answers to a different question.
 
 ## Run it

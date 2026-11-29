@@ -29,6 +29,7 @@ public final class Decisions {
             return switch (d.action()) {
                 case CALL_TOOL -> d.tool() == null || d.tool().isBlank() ? null : d;
                 case REPORT_FINDING -> d.finding() == null ? null : d;
+                case REPORT_CHECKED -> d.check() == null ? null : d;
                 case FINISH, ASK_CLARIFICATION -> d;
             };
         } catch (RuntimeException e) {

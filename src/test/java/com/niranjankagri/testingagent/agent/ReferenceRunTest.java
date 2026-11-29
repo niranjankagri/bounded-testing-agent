@@ -43,6 +43,7 @@ public class ReferenceRunTest {
         RunResult r = run("reference-booking-hardened", EnumSet.noneOf(Defect.class), "booking-rules",
                 ReferenceTester::bookingRules);
         assertEquals(r.foundRequirements(), List.of());
+        assertEquals(r.checkedRequirements(), List.of("R2", "R3"));
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
     }
 
@@ -58,5 +59,7 @@ public class ReferenceRunTest {
         RunResult r = run("reference-privacy-hardened", EnumSet.noneOf(Defect.class), "booking-privacy",
                 ReferenceTester::bookingPrivacy);
         assertEquals(r.foundRequirements(), List.of());
+        assertEquals(r.checkedRequirements(), List.of("R5"));
+        assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
     }
 }
