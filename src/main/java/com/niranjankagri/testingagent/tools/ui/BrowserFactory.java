@@ -5,6 +5,7 @@ import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Playwright;
 
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Creates the browser for the UI tests and the UI tool, in one place. Headless by default; the browser
@@ -14,6 +15,18 @@ import java.util.Locale;
 public final class BrowserFactory {
 
     private BrowserFactory() {
+    }
+
+    /**
+     * Never install browsers at run time. Playwright's default downloads every missing browser on
+     * {@code create()} and prints its progress on stdout, which inside the MCP tool server is the protocol
+     * channel. Browsers come from the install step instead; a missing one fails the launch with a clear message.
+     */
+    static final Map<String, String> ENV = Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1");
+
+    /** A Playwright instance that never downloads browsers. One per thread; the caller closes it. */
+    public static Playwright playwright() {
+        return Playwright.create(new Playwright.CreateOptions().setEnv(ENV));
     }
 
     /**

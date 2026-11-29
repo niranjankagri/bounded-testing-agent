@@ -41,7 +41,7 @@ public final class UiInspector {
 
     /** Signs in and reads the events page. */
     public EventsView events(String screenshotName) {
-        try (Playwright pw = Playwright.create(); Browser browser = BrowserFactory.launch(pw);
+        try (Playwright pw = BrowserFactory.playwright(); Browser browser = BrowserFactory.launch(pw);
              BrowserContext context = browser.newContext()) {
             Page page = context.newPage();
             EventsPage events = new LoginPage(page, baseUrl).open()
@@ -53,7 +53,7 @@ public final class UiInspector {
 
     /** Signs in, opens one event page and times the navigation (request to rendered heading). */
     public EventView event(long id, String screenshotName) {
-        try (Playwright pw = Playwright.create(); Browser browser = BrowserFactory.launch(pw);
+        try (Playwright pw = BrowserFactory.playwright(); Browser browser = BrowserFactory.launch(pw);
              BrowserContext context = browser.newContext()) {
             Page page = context.newPage();
             new LoginPage(page, baseUrl).open()

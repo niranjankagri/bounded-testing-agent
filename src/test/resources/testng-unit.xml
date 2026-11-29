@@ -15,6 +15,7 @@
     </test>
     <test name="agent-harness">
         <classes>
+            <class name="com.niranjankagri.testingagent.context.ContextBuilderTest"/>
             <class name="com.niranjankagri.testingagent.agent.RecordedClientTest"/>
             <class name="com.niranjankagri.testingagent.agent.ReferenceRunTest"/>
             <class name="com.niranjankagri.testingagent.agent.RunnerOverMcpTest"/>

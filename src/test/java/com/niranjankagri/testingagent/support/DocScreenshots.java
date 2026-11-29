@@ -33,7 +33,7 @@ public final class DocScreenshots {
 
     private static void shoot(Set<Defect> defects, Path out, String name) {
         try (TicketDeskApp app = TicketDeskApp.start(0, Path.of("target", "doc-shots", name + ".db"), defects);
-             Playwright pw = Playwright.create(); Browser browser = BrowserFactory.launch(pw);
+             Playwright pw = BrowserFactory.playwright(); Browser browser = BrowserFactory.launch(pw);
              BrowserContext context = browser.newContext(new Browser.NewContextOptions().setViewportSize(900, 520))) {
             Page page = context.newPage();
             EventsPage events = new LoginPage(page, app.baseUrl()).open()

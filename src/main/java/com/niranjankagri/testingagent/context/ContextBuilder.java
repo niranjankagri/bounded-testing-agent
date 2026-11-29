@@ -2,6 +2,8 @@ package com.niranjankagri.testingagent.context;
 
 import com.niranjankagri.testingagent.memory.KnowledgeBase;
 import com.niranjankagri.testingagent.memory.RunMemory;
+import com.niranjankagri.testingagent.reasoning.Decision;
+import com.niranjankagri.testingagent.tools.ToolResult;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -70,8 +72,22 @@ public final class ContextBuilder {
         if (memory.steps().isEmpty()) {
             s.append("Nothing yet. This is the first step.\n");
         }
-        for (RunMemory.Step step : memory.steps()) {
-            s.append(step.id()).append(": ").append(step.outcome()).append('\n');
+        List<RunMemory.Step> steps = memory.steps();
+        String lastRepeatOf = null;
+        for (int i = 0; i < steps.size(); i++) {
+            RunMemory.Step step = steps.get(i);
+            s.append(step.id()).append(": ").append(step.outcome());
+            // Small models tend to redo the goal's first step; say plainly when a call was already made
+            String earlier = earlierSameCall(steps, i);
+            if (earlier != null) {
+                s.append(" (same call as ").append(earlier).append(", same result)");
+            }
+            s.append('\n');
+            lastRepeatOf = i == steps.size() - 1 ? earlier : null;
+        }
+        if (lastRepeatOf != null) {
+            s.append("\nYour last call repeated ").append(lastRepeatOf)
+                    .append(". Its result is above: use it and go on to the next part of the goal.\n");
         }
         if (!memory.accepted().isEmpty()) {
             s.append("\n# Findings accepted\n");
@@ -84,6 +100,27 @@ public final class ContextBuilder {
         }
         s.append("\nSteps left: ").append(stepsLeft).append(". Give your next decision as JSON.");
         return s.toString();
+    }
+
+    /** The id of an earlier executed step with the same tool and arguments as step {@code i}, or null. */
+    private static String earlierSameCall(List<RunMemory.Step> steps, int i) {
+        RunMemory.Step step = steps.get(i);
+        if (!executedCall(step)) {
+            return null;
+        }
+        for (int j = 0; j < i; j++) {
+            RunMemory.Step before = steps.get(j);
+            if (executedCall(before) && before.decision().tool().equals(step.decision().tool())
+                    && before.decision().arguments().equals(step.decision().arguments())) {
+                return before.id();
+            }
+        }
+        return null;
+    }
+
+    private static boolean executedCall(RunMemory.Step step) {
+        return step.decision() != null && step.decision().action() == Decision.Action.CALL_TOOL
+                && step.result() != null && step.result().verdict() == ToolResult.Verdict.EXECUTED;
     }
 
     /** Shortens a tool summary for the prompt. */
