@@ -9,3 +9,10 @@ Approved by the product owner. The agent may cite these ids in findings; it may 
 - **R4** The events page and each event page show the event's current price, the same price the API returns.
 - **R5** A customer can only see their own bookings, through the pages and through the API.
 - **R6** Every page loads within 3 seconds.
+
+## Proved by one kind of tool
+
+Every requirement needs evidence from two kinds of tools, except these: only one kind of tool can observe them, so two
+steps of that kind are enough.
+
+- R6: UI. Only the browser measures how long a page takes to load; the API and the database know nothing about it.

@@ -44,6 +44,11 @@ public final class ContextBuilder {
         s.append("# Goal: ").append(goal.title()).append('\n').append(goal.objective()).append("\n\n");
         s.append("# Requirements (approved)\n");
         knowledge.requirements().forEach((id, text) -> s.append("- ").append(id).append(": ").append(text).append('\n'));
+        if (!knowledge.oneSourceRequirements().isEmpty()) {
+            s.append("\nProved by one kind of tool (two steps of that kind are enough):\n");
+            knowledge.oneSourceRequirements().forEach((id, one) ->
+                    s.append("- ").append(id).append(": ").append(one.family()).append(". ").append(one.why()).append('\n'));
+        }
         s.append("\nThis goal covers: ").append(String.join(", ", goal.requirements())).append("\n\n");
         s.append("# Approved history and notes\n").append(knowledge.defectHistory()).append("\n\n");
         s.append("# Tools\n");

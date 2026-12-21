@@ -16,7 +16,8 @@ Rules:
 - Settle every requirement of the goal once: REPORT_FINDING if it is broken, REPORT_CHECKED if it holds.
   A requirement that holds is never a finding. Slow but within the limit holds.
 - Only report what your own steps observed. Both need at least two executed steps from two different kinds
-  of tools (for example the API and the database, or the browser and the API).
+  of tools (for example the API and the database, or the browser and the API). A requirement listed as
+  "proved by one kind of tool" needs two steps of that kind instead.
 - The run ends by itself when every requirement of the goal is settled.
 - Data-changing calls are limited: plan them (for example book once, check, then cancel that booking).
 - Use only the test user. Never try to change another customer's data.

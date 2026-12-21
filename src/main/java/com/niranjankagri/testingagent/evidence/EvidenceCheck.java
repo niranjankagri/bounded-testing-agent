@@ -17,7 +17,10 @@ import java.util.Set;
  *   <li>the requirement is not settled yet: a requirement is either broken or holding, once;</li>
  *   <li>it cites at least two steps of this run that exist and whose tool call really ran;</li>
  *   <li>those steps come from at least two different tool families (for example the API said one thing and
- *       the database shows another), so one misleading observation is not enough.</li>
+ *       the database shows another), so one misleading observation is not enough. The exception is a
+ *       requirement the approved knowledge marks as observable by one kind of tool only, such as a load time
+ *       that only the browser measures: there the steps must include that kind, and two of its steps are
+ *       enough. Asking for a second source there would only reward citing steps that say nothing about it.</li>
  * </ol>
  * What this cannot check is whether the observations mean what the model says they mean: that is what
  * the person approving the bug report is for, and what the scorecard measures against expected results.
@@ -76,6 +79,13 @@ public final class EvidenceCheck {
                 return "cites " + id + ", which is not an executed tool call";
             }
             families.add(step.family());
+        }
+        var one = knowledge.oneSource(requirement);
+        if (one.isPresent()) {
+            ToolSpec.Family family = one.get().family();
+            return families.contains(family) ? null
+                    : requirement + " can only be observed with " + family + " steps (" + one.get().why()
+                    + "); cite at least one";
         }
         if (families.size() < 2) {
             return "all evidence comes from one source (" + families + "); " + otherSources(families, memory);

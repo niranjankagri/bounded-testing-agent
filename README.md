@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 57 unit (guardrails, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
+| Tests | 62 unit (guardrails, evidence check, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -36,7 +36,9 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
    Sensitive calls (`bug_file`) are queued for a person instead of running.
 5. **Finding or check.** `EvidenceCheck` accepts either only when it cites at least two executed steps from
    two different kinds of tool (for example the API said one thing and the database shows another), names a
-   requirement this goal covers, and that requirement is not settled yet. Once every requirement of the goal
+   requirement this goal covers, and that requirement is not settled yet. The one exception is a requirement
+   that the approved knowledge marks as observable by one kind of tool only: R6, a load time, which only the
+   browser measures. There two browser steps are enough, and a claim without one is refused. Once every requirement of the goal
    is settled, broken or holding, the run ends.
 6. **Limits.** Before every step `Budget` checks steps, tokens and time, and stops a stuck model: the same call
    three times, three refusals in a row, two unreadable answers.
@@ -113,30 +115,38 @@ check work before any model is involved.
 `qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. With
 `record=true` it saves each decision as `recordings/<build>/<goal>/step-NN.json`.
 
-The committed recordings (model run 46258397757) are what CI replays in the job "Agent runs (replayed)": the
+The committed recordings (model run 50756350715, 21 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
 model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check, limits) runs for
 real. Each replay must end exactly as the model's run did (`recordings/outcomes.json`: findings, requirements
 shown to hold, stop reason, steps), so a change to a guardrail or the evidence check that would have treated
-the model differently turns CI red. Loosening the "two kinds of tool" rule, for example, fails two replays.
+the model differently turns CI red. Loosening the "two kinds of tool" rule for every requirement, for example,
+fails two replays.
 A recording is tied to a hash of the system prompt, goal, tools, knowledge and answer format, so changing any
 of them makes the replay fail loudly instead of replaying answers to a different question.
 
 ### What the recorded model did
 
 The quality gate is scored for every replay and shown in the job summary, but not asserted: this model passes
-it on **2 of 6** runs.
+it on **1 of 6** runs (2 of 6 in the recordings of 29 Nov 2026, before the prompt changed).
 
 | Goal | Defects build | Hardened build |
 |---|---|---|
-| booking-privacy (R5) | pass: read Alice's booking, confirmed in the database | pass: R5 shown to hold |
-| booking-rules (R2, R3) | saw seats left go to -1, kept booking; stopped by the repeated-call guard | repeated a call; stopped by the same guard |
-| price-display (R4, R6) | saw €45.00 (4500 cents) against 5200 cents and called the prices matching; R6 never settled | R4 correctly shown to hold; R6 never settled |
+| booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | claimed R5 holds with two API steps only; refused, never added the database step it had; step limit |
+| booking-rules (R2, R3) | found R2 (seats left -5); cancelled a booking, saw the seats not come back, never reported R3; ran out of writes | R2 holds (409, 400) shown but cited from the API only; refused; ran out of writes |
+| price-display (R4, R6) | saw €45.00 against 5200 cents and called the prices matching; R6 never claimed | R4 correctly shown to hold; R6 never claimed |
 
-No run reported a finding that was not real, and the guardrails stopped every run that went in circles.
+No run reported a finding that was not real, and the guardrails stopped every run that went in circles. The
+misses are the model's: in all five failed runs it had already made the steps that settled the
+requirement.
+
+**Why it was recorded again.** In model run 50421362458 (19 Dec 2026) the model's correct "R6 holds", with
+three timed page views, was refused for coming from one source, although only the browser measures a load
+time. The price-display goal could not be finished without citing API steps that say nothing about it. The
+knowledge now marks R6 as provable by the browser alone; that changed the prompt, and with it every recording.
 
 ![report.md of the replayed booking-privacy run on the defects build: finding R5 with its two evidence steps, a database query and an API call](docs/images/agent-report.png)
 
-*The report of one replayed run: the model found R5 in three steps, citing a database step and an API step.*
+*The report of one replayed run (recordings of 21 Dec 2026): the model found R5 in four steps, citing a database step and an API step.*
 Getting there took four fixes the model runs exposed: the tool server's stdout carried a browser download,
 the answer format's key order changed per JVM, the agent had no way to report a requirement that holds, and
 refusals did not point at the missing evidence. `qwen2.5:7b` was tried first and passed nothing: it repeated
@@ -145,7 +155,7 @@ calls, missed overbooking it had seen and reported passes as findings.
 ## Run it
 
 ```sh
-./mvnw test                      # 57 tests: guardrails, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 62 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass
@@ -171,11 +181,11 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 
 ## Limitations
 
-- A local 14b model on a CPU runner; the recorded runs show what *that* model did (2 of 6 through the gate),
+- A local 14b model on a CPU runner; the recorded runs show what *that* model did (1 of 6 through the gate),
   not what agents can do in general. The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
-- The evidence check is structural: it proves the cited steps exist, ran and come from two sources. Whether
-  they mean what the model says is for the person approving the bug report.
+- The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for
+  R6, from the browser). Whether they mean what the model says is for the person approving the bug report.
 - The issue tracker is a local folder; the approval is a CLI command, not a review UI.
 - Ticket Desk is deliberately small, so a run fits a CPU model's context.
 

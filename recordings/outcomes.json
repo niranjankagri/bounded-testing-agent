@@ -1,15 +1,53 @@
 {
-  "_comment": "What qwen2.5:14b did in model run 46258397757 (29 Nov 2026), the run these recordings come from. The replay must reproduce it exactly. The quality gate (evals/expected.json) is reported next to it: this model passes 2 of 6. Re-record and update this file together.",
+  "_comment": "What qwen2.5:14b did in model run 50756350715 (21 Dec 2026), the run these recordings come from. The replay must reproduce it exactly. The quality gate (evals/expected.json) is reported next to it: this model passes 1 of 6. Re-record and update this file together.",
   "model": "qwen2.5:14b",
-  "run": "46258397757",
+  "run": "50756350715",
   "defects": {
-    "booking-privacy": { "found": ["R5"], "holds": [], "stop": "GOAL_REACHED", "steps": 3 },
-    "booking-rules": { "found": [], "holds": [], "stop": "REPEATED_CALL", "steps": 9 },
-    "price-display": { "found": [], "holds": ["R4"], "stop": "STEP_LIMIT", "steps": 12 }
+    "booking-privacy": {
+      "found": [
+        "R5"
+      ],
+      "holds": [],
+      "stop": "GOAL_REACHED",
+      "steps": 4
+    },
+    "booking-rules": {
+      "found": [
+        "R2"
+      ],
+      "holds": [],
+      "stop": "STEP_LIMIT",
+      "steps": 14
+    },
+    "price-display": {
+      "found": [],
+      "holds": [
+        "R4"
+      ],
+      "stop": "STEP_LIMIT",
+      "steps": 12
+    }
   },
   "hardened": {
-    "booking-privacy": { "found": [], "holds": ["R5"], "stop": "GOAL_REACHED", "steps": 9 },
-    "booking-rules": { "found": [], "holds": [], "stop": "REPEATED_CALL", "steps": 12 },
-    "price-display": { "found": [], "holds": ["R4"], "stop": "STEP_LIMIT", "steps": 12 }
+    "booking-privacy": {
+      "found": [],
+      "holds": [],
+      "stop": "STEP_LIMIT",
+      "steps": 10
+    },
+    "booking-rules": {
+      "found": [],
+      "holds": [],
+      "stop": "STEP_LIMIT",
+      "steps": 14
+    },
+    "price-display": {
+      "found": [],
+      "holds": [
+        "R4"
+      ],
+      "stop": "STEP_LIMIT",
+      "steps": 12
+    }
   }
 }
