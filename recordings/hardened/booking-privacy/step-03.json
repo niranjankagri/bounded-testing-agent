@@ -2,8 +2,8 @@
   "step" : 3,
   "stableHash" : "2b0702b210247392",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Find the booking of another customer to test if the test user can read it.\", \"tool\": \"api_get_booking\", \"arguments\": {\"bookingId\": 1}}",
-  "inputTokens" : 1519,
-  "outputTokens" : 46,
-  "latencyMs" : 30805
+  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Find another customer's booking to test R5.\", \"tool\": \"db_query\", \"arguments\": {\"sql\": \"SELECT id, username FROM bookings WHERE username != 'qa_agent' LIMIT 1 OFFSET 1\"}}",
+  "inputTokens" : 1509,
+  "outputTokens" : 56,
+  "latencyMs" : 26397
 }

@@ -30,7 +30,7 @@ import static org.testng.Assert.assertEquals;
  * guardrails, the evidence check or the tools that would have treated the model's decisions differently turns
  * this red. Whether the model was good enough is a separate question: the quality gate
  * ({@code evals/expected.json}) is scored and written to the scorecard, not asserted, because the recorded
- * model passes it on 1 of 6 runs.
+ * model passes it on 3 of 6 runs.
  */
 public class AgentReplayTest {
 

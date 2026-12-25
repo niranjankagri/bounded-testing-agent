@@ -2,8 +2,8 @@
   "step" : 2,
   "stableHash" : "2b0702b210247392",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Find a booking that belongs to another customer.\", \"tool\": \"db_query\", \"arguments\": {\"sql\": \"SELECT id FROM bookings WHERE username = 'alice' LIMIT 1\"}}",
+  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Find a booking that belongs to another customer.\", \"tool\": \"api_get_booking\", \"arguments\": {\"bookingId\": 1}}",
   "inputTokens" : 1473,
-  "outputTokens" : 49,
-  "latencyMs" : 31426
+  "outputTokens" : 39,
+  "latencyMs" : 22054
 }

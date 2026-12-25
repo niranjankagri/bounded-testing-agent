@@ -2,8 +2,8 @@
   "step" : 8,
   "stableHash" : "c066629cac832d9f",
   "model" : "qwen2.5:14b",
-  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check the seat count after cancelling a booking.\",\n  \"tool\": \"db_query\",\n  \"arguments\": {\n    \"sql\": \"SELECT seats_left FROM events WHERE id = 3\"\n  }\n}",
-  "inputTokens" : 2006,
-  "outputTokens" : 56,
-  "latencyMs" : 40077
+  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check if cancelling a booking returns seats to the event.\",\n  \"tool\": \"api_cancel\",\n  \"arguments\": {\n    \"bookingId\": 5\n  }\n}",
+  "inputTokens" : 2180,
+  "outputTokens" : 50,
+  "latencyMs" : 43430
 }

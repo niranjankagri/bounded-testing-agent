@@ -5,5 +5,5 @@
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check the Chamber Concert event page and API price to settle R4.\", \"tool\": \"ui_view_event\", \"arguments\": {\"eventId\": 3}}",
   "inputTokens" : 1782,
   "outputTokens" : 43,
-  "latencyMs" : 31796
+  "latencyMs" : 25275
 }

@@ -5,5 +5,5 @@
   "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check the API prices for the events listed on the events page.\",\n  \"tool\": \"api_list_events\",\n  \"arguments\": {}\n}",
   "inputTokens" : 1533,
   "outputTokens" : 43,
-  "latencyMs" : 30664
+  "latencyMs" : 27673
 }

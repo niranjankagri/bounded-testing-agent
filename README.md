@@ -115,7 +115,7 @@ check work before any model is involved.
 `qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. With
 `record=true` it saves each decision as `recordings/<build>/<goal>/step-NN.json`.
 
-The committed recordings (model run 50756350715, 21 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
+The committed recordings (model run 51736650800, 25 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
 model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check, limits) runs for
 real. Each replay must end exactly as the model's run did (`recordings/outcomes.json`: findings, requirements
 shown to hold, stop reason, steps), so a change to a guardrail or the evidence check that would have treated
@@ -127,26 +127,42 @@ of them makes the replay fail loudly instead of replaying answers to a different
 ### What the recorded model did
 
 The quality gate is scored for every replay and shown in the job summary, but not asserted: this model passes
-it on **1 of 6** runs (2 of 6 in the recordings of 29 Nov 2026, before the prompt changed).
+it on **3 of 6** runs (1 of 6 in the recordings of 21 Dec 2026).
 
 | Goal | Defects build | Hardened build |
 |---|---|---|
-| booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | claimed R5 holds with two API steps only; refused, never added the database step it had; step limit |
-| booking-rules (R2, R3) | found R2 (seats left -5); cancelled a booking, saw the seats not come back, never reported R3; ran out of writes | R2 holds (409, 400) shown but cited from the API only; refused; ran out of writes |
-| price-display (R4, R6) | saw €45.00 against 5200 cents and called the prices matching; R6 never claimed | R4 correctly shown to hold; R6 never claimed |
+| booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | pass: R5 shown to hold; first claimed with API steps only, refused, then cited the database steps too |
+| booking-rules (R2, R3) | saw the overbooking (seats left -5) and the seats not coming back after a cancellation, reported neither; repeated the same query until it was stopped | R2 shown to hold; **reported R3 as broken although it holds** |
+| price-display (R4, R6) | saw €45.00 against 5200 cents and called the prices matching | pass: R4 and R6 shown to hold |
 
-No run reported a finding that was not real, and the guardrails stopped every run that went in circles. The
-misses are the model's: in all five failed runs it had already made the steps that settled the
-requirement.
+**One finding was false.** On the hardened build the model booked the last 3 seats, cancelled, and read 3 seats
+left: correct. It had not read the count between the two calls, expected 6, and reported a defect. The evidence
+check accepted it, because the cited steps are real and come from two sources. This is the case the human
+approval of bug reports is for.
 
-**Why it was recorded again.** In model run 50421362458 (19 Dec 2026) the model's correct "R6 holds", with
-three timed page views, was refused for coming from one source, although only the browser measures a load
-time. The price-display goal could not be finished without citing API steps that say nothing about it. The
-knowledge now marks R6 as provable by the browser alone; that changed the prompt, and with it every recording.
+**Why it was recorded again.** The agent told the model that a repeated call had returned the "same result"
+without comparing the results. In the recordings of 21 Dec that was untrue more than once, for example when the
+seats left had gone from 3 to 0 after a booking. The note now says whether the result changed, and whether data was
+changed in between. The model is also shown which of its steps count as evidence from two sources, without a
+hint whether the requirement holds.
+
+**What it changed, and what it did not.** Two model runs were made on the same commit. The first was chosen as the
+recording before its score was known.
+
+| | 21 Dec (50756350715) | 25 Dec, recorded (51736650800) | 25 Dec, second (51736655394) |
+|---|---|---|---|
+| Gate | 1 of 6 | 3 of 6 | 3 of 6 |
+| Seeded defects found (of 4) | 2: R2, R5 | 1: R5 | 2: R2, R5 |
+| False findings | 0 | 1: R3 | 0 |
+| Runs that finished by themselves | 1 of 6 | 5 of 6 | 4 of 6 |
+
+The model now finishes more goals and confirms requirements that hold. It does not find more defects. Two runs
+are too few to tell the effect of the change from chance: the same commit at temperature 0 took different steps
+on two CI machines.
 
 ![report.md of the replayed booking-privacy run on the defects build: finding R5 with its two evidence steps, a database query and an API call](docs/images/agent-report.png)
 
-*The report of one replayed run (recordings of 21 Dec 2026): the model found R5 in four steps, citing a database step and an API step.*
+*The report of one replayed run (recordings of 25 Dec 2026): the model found R5 in three steps, citing a database step and an API step.*
 Getting there took four fixes the model runs exposed: the tool server's stdout carried a browser download,
 the answer format's key order changed per JVM, the agent had no way to report a requirement that holds, and
 refusals did not point at the missing evidence. `qwen2.5:7b` was tried first and passed nothing: it repeated
@@ -181,7 +197,7 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 
 ## Limitations
 
-- A local 14b model on a CPU runner; the recorded runs show what *that* model did (1 of 6 through the gate),
+- A local 14b model on a CPU runner; the recorded runs show what *that* model did (3 of 6 through the gate),
   not what agents can do in general. The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for

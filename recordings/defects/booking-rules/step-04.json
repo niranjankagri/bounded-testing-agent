@@ -2,8 +2,8 @@
   "step" : 4,
   "stableHash" : "c066629cac832d9f",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if booking more seats than available is refused.\", \"tool\": \"api_book\", \"arguments\": {\"eventId\": 3, \"seats\": 4}}",
-  "inputTokens" : 1800,
-  "outputTokens" : 45,
-  "latencyMs" : 31570
+  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if booking more seats than available is refused.\", \"tool\": \"api_book\", \"arguments\": {\"eventId\": 3, \"seats\": 40}}",
+  "inputTokens" : 1797,
+  "outputTokens" : 46,
+  "latencyMs" : 26512
 }
