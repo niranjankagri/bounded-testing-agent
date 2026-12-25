@@ -1,7 +1,7 @@
 {
-  "_comment": "What qwen2.5:14b did in model run 50756350715 (21 Dec 2026), the run these recordings come from. The replay must reproduce it exactly. The quality gate (evals/expected.json) is reported next to it: this model passes 1 of 6. Re-record and update this file together.",
+  "_comment": "What qwen2.5:14b did in model run 51736650800 (25 Dec 2026), the run these recordings come from. The replay must reproduce it exactly. The quality gate (evals/expected.json) is reported next to it: this model passes 3 of 6. Re-record and update this file together.",
   "model": "qwen2.5:14b",
-  "run": "50756350715",
+  "run": "51736650800",
   "defects": {
     "booking-privacy": {
       "found": [
@@ -9,45 +9,51 @@
       ],
       "holds": [],
       "stop": "GOAL_REACHED",
-      "steps": 4
+      "steps": 3
     },
     "booking-rules": {
-      "found": [
-        "R2"
-      ],
+      "found": [],
       "holds": [],
-      "stop": "STEP_LIMIT",
-      "steps": 14
+      "stop": "REPEATED_CALL",
+      "steps": 11
     },
     "price-display": {
       "found": [],
       "holds": [
-        "R4"
+        "R4",
+        "R6"
       ],
-      "stop": "STEP_LIMIT",
-      "steps": 12
+      "stop": "GOAL_REACHED",
+      "steps": 10
     }
   },
   "hardened": {
     "booking-privacy": {
       "found": [],
-      "holds": [],
-      "stop": "STEP_LIMIT",
-      "steps": 10
+      "holds": [
+        "R5"
+      ],
+      "stop": "GOAL_REACHED",
+      "steps": 7
     },
     "booking-rules": {
-      "found": [],
-      "holds": [],
-      "stop": "STEP_LIMIT",
+      "found": [
+        "R3"
+      ],
+      "holds": [
+        "R2"
+      ],
+      "stop": "GOAL_REACHED",
       "steps": 14
     },
     "price-display": {
       "found": [],
       "holds": [
+        "R6",
         "R4"
       ],
-      "stop": "STEP_LIMIT",
-      "steps": 12
+      "stop": "GOAL_REACHED",
+      "steps": 9
     }
   }
 }
