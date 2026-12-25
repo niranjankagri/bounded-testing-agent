@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 62 unit (guardrails, evidence check, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
+| Tests | 68 unit (guardrails, evidence check, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -155,7 +155,7 @@ calls, missed overbooking it had seen and reported passes as findings.
 ## Run it
 
 ```sh
-./mvnw test                      # 62 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 68 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass

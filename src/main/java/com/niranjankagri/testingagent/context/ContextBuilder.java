@@ -1,5 +1,6 @@
 package com.niranjankagri.testingagent.context;
 
+import com.niranjankagri.testingagent.evidence.EvidenceCheck;
 import com.niranjankagri.testingagent.memory.KnowledgeBase;
 import com.niranjankagri.testingagent.memory.RunMemory;
 import com.niranjankagri.testingagent.reasoning.Decision;
@@ -13,8 +14,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Builds the text the model reads at each step from the goal, the approved knowledge, the tools and the run so
@@ -36,10 +42,16 @@ public final class ContextBuilder {
     private final String stablePart;
     private final String stableHash;
     private final List<String> goalRequirements;
+    private final KnowledgeBase knowledge;
+    private final int maxSteps;
+    private final Set<String> writingTools;
 
     public ContextBuilder(Goal goal, KnowledgeBase knowledge, List<ToolSpec> tools) {
         this.systemPrompt = resource("/prompts/agent-system.md");
         this.goalRequirements = List.copyOf(goal.requirements());
+        this.knowledge = knowledge;
+        this.maxSteps = goal.budget().maxSteps();
+        this.writingTools = tools.stream().filter(ToolSpec::writes).map(ToolSpec::name).collect(Collectors.toSet());
         StringBuilder s = new StringBuilder();
         s.append("# Goal: ").append(goal.title()).append('\n').append(goal.objective()).append("\n\n");
         s.append("# Requirements (approved)\n");
@@ -83,18 +95,37 @@ public final class ContextBuilder {
         }
         List<RunMemory.Step> steps = memory.steps();
         String lastRepeatOf = null;
+        boolean lastResultChanged = false;
+        String lastWriteBetween = null;
         for (int i = 0; i < steps.size(); i++) {
             RunMemory.Step step = steps.get(i);
             s.append(step.id()).append(": ").append(step.outcome());
             // Small models tend to redo the goal's first step; say plainly when a call was already made
-            String earlier = earlierSameCall(steps, i);
+            // Whether the result is the same too is compared, never assumed: reading the seats again after a
+            // cancellation is how a requirement gets checked, and a changed number is the evidence
+            RunMemory.Step earlier = lastSameCall(steps, i);
             if (earlier != null) {
-                s.append(" (same call as ").append(earlier).append(", same result)");
+                boolean changed = !earlier.outcome().equals(step.outcome());
+                // Unchanged data after a data-changing call can be the defect itself, so that is said too
+                String write = changed ? null : lastWriteBetween(steps, steps.indexOf(earlier), i);
+                s.append(" (same call as ").append(earlier.id())
+                        .append(changed ? ", but the result is different now)" : write == null ? ", same result)"
+                                : ", same result although " + write + " changed data in between)");
+                if (i == steps.size() - 1) {
+                    lastRepeatOf = earlier.id();
+                    lastResultChanged = changed;
+                    lastWriteBetween = write;
+                }
             }
             s.append('\n');
-            lastRepeatOf = i == steps.size() - 1 ? earlier : null;
         }
-        if (lastRepeatOf != null) {
+        if (lastRepeatOf != null && lastResultChanged) {
+            s.append("\nYour last call repeated ").append(lastRepeatOf)
+                    .append(" and the result is different now. Compare the two and decide what that says about the goal.\n");
+        } else if (lastWriteBetween != null) {
+            s.append("\nYour last call repeated ").append(lastRepeatOf).append(" after ").append(lastWriteBetween)
+                    .append(" and the result is the same. Decide what that says about the goal.\n");
+        } else if (lastRepeatOf != null) {
             s.append("\nYour last call repeated ").append(lastRepeatOf)
                     .append(". Its result is above: use it and go on to the next part of the goal.\n");
         }
@@ -115,21 +146,68 @@ public final class ContextBuilder {
             s.append("\n# Findings turned down (gather what is missing or drop them)\n");
             memory.rejected().forEach(r -> s.append("- ").append(r).append('\n'));
         }
+        if (lastRepeatOf != null || !memory.rejected().isEmpty() || stepsLeft * 2 <= maxSteps) {
+            appendCitableSteps(s, open, steps);
+        }
         s.append("\nSteps left: ").append(stepsLeft).append(". Give your next decision as JSON.");
         return s.toString();
     }
 
-    /** The id of an earlier executed step with the same tool and arguments as step {@code i}, or null. */
-    private static String earlierSameCall(List<RunMemory.Step> steps, int i) {
+    /**
+     * Lists, for each open requirement, the steps that already meet the evidence rule: two kinds of tool, or two
+     * steps of the one kind that can observe it. It says what may be cited, never whether the requirement is
+     * broken or holds: judging that is the model's job. Shown from the middle of the run, after a repeated call
+     * or after a refused claim, when a small model tends to go on observing instead of reporting.
+     */
+    private void appendCitableSteps(StringBuilder s, List<String> open, List<RunMemory.Step> steps) {
+        Map<ToolSpec.Family, List<String>> byFamily = new EnumMap<>(ToolSpec.Family.class);
+        steps.stream().filter(ContextBuilder::executedCall).filter(step -> step.family() != null)
+                .forEach(step -> byFamily.computeIfAbsent(step.family(), f -> new ArrayList<>()).add(step.id()));
+        StringBuilder lines = new StringBuilder();
+        for (String id : open) {
+            var one = knowledge.oneSource(id);
+            Map<ToolSpec.Family, List<String>> usable = new EnumMap<>(byFamily);
+            if (one.isPresent()) {
+                usable.keySet().retainAll(List.of(one.get().family()));
+            }
+            boolean enough = one.isPresent()
+                    ? usable.values().stream().anyMatch(ids -> ids.size() >= EvidenceCheck.MIN_STEPS)
+                    : usable.size() >= 2;
+            if (enough) {
+                lines.append("- ").append(id).append(": ").append(usable.entrySet().stream()
+                        .map(e -> e.getKey() + " " + String.join(", ", e.getValue()))
+                        .collect(Collectors.joining("; "))).append('\n');
+            }
+        }
+        if (!lines.isEmpty()) {
+            s.append("\n# Enough kinds of evidence to report\n").append(lines)
+                    .append("If these steps settle a requirement, report it now: REPORT_FINDING if it is broken, "
+                            + "REPORT_CHECKED if it holds. Cite only steps that show it, at least one of each kind "
+                            + "listed. If they do not settle it, make only the call that is missing.\n");
+        }
+    }
+
+    /** The latest earlier executed step with the same tool and arguments as step {@code i}, or null. */
+    private static RunMemory.Step lastSameCall(List<RunMemory.Step> steps, int i) {
         RunMemory.Step step = steps.get(i);
         if (!executedCall(step)) {
             return null;
         }
-        for (int j = 0; j < i; j++) {
+        for (int j = i - 1; j >= 0; j--) {
             RunMemory.Step before = steps.get(j);
             if (executedCall(before) && before.decision().tool().equals(step.decision().tool())
                     && before.decision().arguments().equals(step.decision().arguments())) {
-                return before.id();
+                return before;
+            }
+        }
+        return null;
+    }
+
+    /** The id of the last executed data-changing call between two steps, or null. */
+    private String lastWriteBetween(List<RunMemory.Step> steps, int from, int to) {
+        for (int j = to - 1; j > from; j--) {
+            if (executedCall(steps.get(j)) && writingTools.contains(steps.get(j).decision().tool())) {
+                return steps.get(j).id();
             }
         }
         return null;
