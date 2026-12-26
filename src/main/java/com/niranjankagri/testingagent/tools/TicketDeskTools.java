@@ -96,9 +96,9 @@ public final class TicketDeskTools {
         handlers.put("api_get_booking", a -> http("GET /api/bookings/" + number(a, "bookingId"),
                 api().booking(number(a, "bookingId"))));
         handlers.put("api_my_bookings", a -> http("GET /api/bookings", api().myBookings()));
-        handlers.put("api_book", a -> http("POST /api/bookings eventId=" + number(a, "eventId") + " seats="
+        handlers.put("api_book", a -> change("POST /api/bookings eventId=" + number(a, "eventId") + " seats="
                 + number(a, "seats"), api().book(number(a, "eventId"), (int) number(a, "seats"))));
-        handlers.put("api_cancel", a -> http("DELETE /api/bookings/" + number(a, "bookingId"),
+        handlers.put("api_cancel", a -> change("DELETE /api/bookings/" + number(a, "bookingId"),
                 api().cancel(number(a, "bookingId"))));
         handlers.put("db_query", a -> query((String) a.get("sql")));
         handlers.put("run_tests", a -> runTests((String) a.get("group")));
@@ -127,7 +127,19 @@ public final class TicketDeskTools {
     }
 
     private ToolResult http(String request, TicketDeskApi.Response r) {
+        return http(request, r, new LinkedHashMap<>());
+    }
+
+    /** A booking or a cancellation: when the app accepted it, the result also names the event whose seats it is about. */
+    private ToolResult change(String request, TicketDeskApi.Response r) {
         Map<String, Object> data = new LinkedHashMap<>();
+        if (r.status() < 300 && r.body() != null && r.body().hasNonNull("eventId")) {
+            data.put(Readings.CHANGED, r.body().get("eventId").asString());
+        }
+        return http(request, r, data);
+    }
+
+    private ToolResult http(String request, TicketDeskApi.Response r, Map<String, Object> data) {
         data.put("request", request);
         data.put("status", r.status());
         Object body = r.body() == null ? null : JSON.treeToValue(r.body(), Object.class);
@@ -143,7 +155,7 @@ public final class TicketDeskTools {
         for (var row : view.rows()) {
             text.append(" [id ").append(row.id()).append(' ').append(row.name()).append(", price ")
                     .append(withCents(row.price())).append(", seats left ").append(row.seatsLeft()).append(']');
-            readings.addAll(shownPrice(row.id(), row.price()));
+            readings.addAll(shown(row.id(), row.price(), row.seatsLeft()));
         }
         return ToolResult.executed(text.toString(), Map.of("rows", view.rows(), Readings.KEY, readings),
                 List.of(view.screenshot().toString()));
@@ -155,7 +167,7 @@ public final class TicketDeskTools {
         return ToolResult.executed("Event page " + id + " (" + view.name() + ") shows price " + withCents(view.price())
                         + ", seats left " + view.seatsLeft() + "; loaded in " + view.loadMillis() + " ms (" + speed + ")",
                 Map.of("eventId", id, "name", view.name(), "price", view.price(), "seatsLeft", view.seatsLeft(),
-                        "loadMillis", view.loadMillis(), Readings.KEY, shownPrice(id, view.price())),
+                        "loadMillis", view.loadMillis(), Readings.KEY, shown(id, view.price(), view.seatsLeft())),
                 List.of(view.screenshot().toString()));
     }
 
@@ -175,9 +187,12 @@ public final class TicketDeskTools {
                 : Optional.empty();
     }
 
-    /** The price a page showed for one event; none when the text is not an amount. */
-    private static List<Map<String, Object>> shownPrice(long event, String price) {
-        return cents(price).map(c -> List.of(Readings.of(event, Readings.PRICE, c))).orElse(List.of());
+    /** The price and seats left a page showed for one event; no price when the text is not an amount. */
+    private static List<Map<String, Object>> shown(long event, String price, int seatsLeft) {
+        List<Map<String, Object>> readings = new ArrayList<>();
+        cents(price).ifPresent(c -> readings.add(Readings.of(event, Readings.PRICE, c)));
+        readings.add(Readings.of(event, Readings.SEATS, seatsLeft));
+        return readings;
     }
 
     private ToolResult query(String sql) {
