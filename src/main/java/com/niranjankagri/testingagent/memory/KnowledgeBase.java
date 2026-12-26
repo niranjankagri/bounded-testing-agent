@@ -1,5 +1,6 @@
 package com.niranjankagri.testingagent.memory;
 
+import com.niranjankagri.testingagent.tools.Readings;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.io.IOException;
@@ -24,6 +25,9 @@ public final class KnowledgeBase {
     /** A line of the section "Proved by one kind of tool": {@code - R6: UI. Why only that kind can observe it.} */
     private static final Pattern ONE_SOURCE = Pattern.compile("^- (R\\d+): ([A-Z_]+)\\. (.+)$", Pattern.MULTILINE);
 
+    /** A line of the section "Same value from every source": {@code - R4: price in cents. Why it must be the same.} */
+    private static final Pattern SAME_VALUE = Pattern.compile("^- (R\\d+): ([a-z ]+)\\. (.+)$", Pattern.MULTILINE);
+
     /**
      * A requirement that only one kind of tool can observe, such as a load time that only the browser measures.
      *
@@ -35,12 +39,15 @@ public final class KnowledgeBase {
 
     private final Map<String, String> requirements;
     private final Map<String, OneSource> oneSource;
+    private final Map<String, String> sameValue;
     private final String defectHistory;
 
-    private KnowledgeBase(Map<String, String> requirements, Map<String, OneSource> oneSource, String defectHistory) {
+    private KnowledgeBase(Map<String, String> requirements, Map<String, OneSource> oneSource,
+                          Map<String, String> sameValue, String defectHistory) {
         // Keeps the file's order (Map.copyOf would not): the prompt, and so the recording hash, must not vary
         this.requirements = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(requirements));
         this.oneSource = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(oneSource));
+        this.sameValue = Map.copyOf(sameValue);
         this.defectHistory = defectHistory;
     }
 
@@ -54,8 +61,7 @@ public final class KnowledgeBase {
                 reqs.put(m.group(1), m.group(2).replaceAll("\\s+", " ").strip());
             }
             Map<String, OneSource> one = new LinkedHashMap<>();
-            int section = reqText.indexOf("## Proved by one kind of tool");
-            Matcher o = ONE_SOURCE.matcher(section < 0 ? "" : reqText.substring(section));
+            Matcher o = ONE_SOURCE.matcher(section(reqText, "## Proved by one kind of tool"));
             while (o.find()) {
                 if (!reqs.containsKey(o.group(1))) {
                     throw new IllegalStateException("requirements.md: " + o.group(1) + " is not a requirement");
@@ -63,10 +69,30 @@ public final class KnowledgeBase {
                 // An unknown kind of tool fails here, not silently at the first claim
                 one.put(o.group(1), new OneSource(ToolSpec.Family.valueOf(o.group(2)), o.group(3).strip()));
             }
-            return new KnowledgeBase(reqs, one, Files.readString(folder.resolve("defect-history.md")).strip());
+            Map<String, String> same = new LinkedHashMap<>();
+            Matcher v = SAME_VALUE.matcher(section(reqText, "## Same value from every source"));
+            while (v.find()) {
+                // A field no tool reports would switch the check off without a word
+                if (!reqs.containsKey(v.group(1)) || !Readings.FIELDS.contains(v.group(2))) {
+                    throw new IllegalStateException("requirements.md: " + v.group() + " names no requirement or no value "
+                            + "the tools report " + Readings.FIELDS);
+                }
+                same.put(v.group(1), v.group(2));
+            }
+            return new KnowledgeBase(reqs, one, same, Files.readString(folder.resolve("defect-history.md")).strip());
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read the knowledge folder " + folder, e);
         }
+    }
+
+    /** The text from a heading up to the next one; empty when the file has no such heading. */
+    private static String section(String text, String heading) {
+        int start = text.indexOf(heading);
+        if (start < 0) {
+            return "";
+        }
+        int end = text.indexOf("\n#", start + heading.length());
+        return end < 0 ? text.substring(start) : text.substring(start, end);
     }
 
     /** Requirement id → text, e.g. R2 → "A booking is refused when ...". */
@@ -86,6 +112,14 @@ public final class KnowledgeBase {
     /** Requirement id → its one kind of tool, in the file's order. */
     public Map<String, OneSource> oneSourceRequirements() {
         return oneSource;
+    }
+
+    /**
+     * The value that must be the same wherever it is read for this requirement to hold, if it is one of those.
+     * Used by the evidence check only: the model is not told about it before a claim is turned down.
+     */
+    public Optional<String> sameValue(String id) {
+        return Optional.ofNullable(sameValue.get(id));
     }
 
     public String defectHistory() {

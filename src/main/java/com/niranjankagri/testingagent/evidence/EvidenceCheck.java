@@ -3,11 +3,17 @@ package com.niranjankagri.testingagent.evidence;
 import com.niranjankagri.testingagent.memory.KnowledgeBase;
 import com.niranjankagri.testingagent.memory.RunMemory;
 import com.niranjankagri.testingagent.reasoning.Decision;
+import com.niranjankagri.testingagent.tools.Readings;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Decides whether a claim is proved: a finding (a requirement is broken) or a check (it holds). A model can
@@ -21,9 +27,14 @@ import java.util.Set;
  *       requirement the approved knowledge marks as observable by one kind of tool only, such as a load time
  *       that only the browser measures: there the steps must include that kind, and two of its steps are
  *       enough. Asking for a second source there would only reward citing steps that say nothing about it.</li>
+ *   <li>a claim that a requirement <em>holds</em> is turned down while the run's own readings contradict it: the
+ *       approved knowledge names the requirements that ask for one value everywhere (R4, the price), and the
+ *       latest reading from every tool must agree. All readings of the run count, not only the cited ones,
+ *       or leaving out the awkward step would be enough to get past the check.</li>
  * </ol>
- * What this cannot check is whether the observations mean what the model says they mean: that is what
- * the person approving the bug report is for, and what the scorecard measures against expected results.
+ * The last rule finds the difference in code, so a defect reported after such a refusal is not one the model
+ * noticed by itself. Beyond it, this cannot check whether the observations mean what the model says they mean:
+ * that is what the person approving the bug report is for, and what the scorecard measures against expected results.
  */
 public final class EvidenceCheck {
 
@@ -49,7 +60,41 @@ public final class EvidenceCheck {
      * @return why the check is not supported, or {@code null} when it is
      */
     public String problem(Decision.Check check, RunMemory memory) {
-        return problem(check.requirement(), check.evidence(), memory);
+        String problem = problem(check.requirement(), check.evidence(), memory);
+        return problem != null ? problem : contradiction(check.requirement(), memory);
+    }
+
+    /**
+     * The run's own readings that cannot all be true if the requirement holds, or {@code null}. The latest reading
+     * per tool counts, so a value that really changed during the run can be cleared up by reading it again.
+     */
+    private String contradiction(String requirement, RunMemory memory) {
+        String field = knowledge.sameValue(requirement).orElse(null);
+        if (field == null) {
+            return null;
+        }
+        Map<String, Map<String, String[]>> latest = new TreeMap<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()
+                    || !(step.result().data().get(Readings.KEY) instanceof List<?> readings)) {
+                continue;
+            }
+            for (Object item : readings) {
+                if (item instanceof Map<?, ?> r && field.equals(r.get("field"))) {
+                    latest.computeIfAbsent(String.valueOf(r.get("event")), e -> new LinkedHashMap<>())
+                            .put(step.decision().tool(), new String[]{String.valueOf(r.get("value")), step.id()});
+                }
+            }
+        }
+        List<String> differing = new ArrayList<>();
+        latest.forEach((event, byTool) -> {
+            if (byTool.values().stream().map(v -> v[0]).distinct().count() > 1) {
+                differing.add("event " + event + " " + field + ": " + byTool.entrySet().stream()
+                        .map(e -> e.getValue()[0] + " (" + e.getValue()[1] + " " + e.getKey() + ")")
+                        .collect(Collectors.joining(", ")));
+            }
+        });
+        return differing.isEmpty() ? null : "your own readings contradict it: " + String.join("; ", differing);
     }
 
     private String problem(String requirement, List<String> evidence, RunMemory memory) {

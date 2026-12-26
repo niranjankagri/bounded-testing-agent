@@ -16,3 +16,10 @@ Every requirement needs evidence from two kinds of tools, except these: only one
 steps of that kind are enough.
 
 - R6: UI. Only the browser measures how long a page takes to load; the API and the database know nothing about it.
+
+## Same value from every source
+
+These requirements say that a value is the same wherever it is read. A claim that one of them holds is turned down
+while the run's own readings of that value differ.
+
+- R4: price in cents. A page must show the price the API returns.

@@ -9,9 +9,11 @@ import com.niranjankagri.testingagent.tools.ui.UiInspector;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -128,18 +130,22 @@ public final class TicketDeskTools {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("request", request);
         data.put("status", r.status());
-        data.put("body", r.body() == null ? null : JSON.treeToValue(r.body(), Object.class));
+        Object body = r.body() == null ? null : JSON.treeToValue(r.body(), Object.class);
+        data.put("body", body);
+        data.put(Readings.KEY, Readings.ofApi(body));
         return ToolResult.executed(request + " -> HTTP " + r.status() + " " + (r.body() == null ? "" : r.body()), data);
     }
 
     private ToolResult viewEvents() {
         UiInspector.EventsView view = ui.events("events-" + (++screenshots));
         StringBuilder text = new StringBuilder("Events page shows:");
+        List<Map<String, Object>> readings = new ArrayList<>();
         for (var row : view.rows()) {
             text.append(" [id ").append(row.id()).append(' ').append(row.name()).append(", price ")
                     .append(withCents(row.price())).append(", seats left ").append(row.seatsLeft()).append(']');
+            readings.addAll(shownPrice(row.id(), row.price()));
         }
-        return ToolResult.executed(text.toString(), Map.of("rows", view.rows()),
+        return ToolResult.executed(text.toString(), Map.of("rows", view.rows(), Readings.KEY, readings),
                 List.of(view.screenshot().toString()));
     }
 
@@ -149,7 +155,7 @@ public final class TicketDeskTools {
         return ToolResult.executed("Event page " + id + " (" + view.name() + ") shows price " + withCents(view.price())
                         + ", seats left " + view.seatsLeft() + "; loaded in " + view.loadMillis() + " ms (" + speed + ")",
                 Map.of("eventId", id, "name", view.name(), "price", view.price(), "seatsLeft", view.seatsLeft(),
-                        "loadMillis", view.loadMillis()),
+                        "loadMillis", view.loadMillis(), Readings.KEY, shownPrice(id, view.price())),
                 List.of(view.screenshot().toString()));
     }
 
@@ -159,19 +165,26 @@ public final class TicketDeskTools {
      * noticing that the numbers differ is still the model's job.
      */
     static String withCents(String shown) {
+        return cents(shown).map(c -> shown + " (" + c + " cents)").orElse(shown);
+    }
+
+    private static Optional<Long> cents(String shown) {
         String digits = shown.replaceAll("[^0-9.]", "");
-        if (!digits.matches("[0-9]+([.][0-9]{1,2})?")) {
-            return shown;
-        }
-        long cents = new java.math.BigDecimal(digits).movePointRight(2).longValueExact();
-        return shown + " (" + cents + " cents)";
+        return digits.matches("[0-9]+([.][0-9]{1,2})?")
+                ? Optional.of(new java.math.BigDecimal(digits).movePointRight(2).longValueExact())
+                : Optional.empty();
+    }
+
+    /** The price a page showed for one event; none when the text is not an amount. */
+    private static List<Map<String, Object>> shownPrice(long event, String price) {
+        return cents(price).map(c -> List.of(Readings.of(event, Readings.PRICE, c))).orElse(List.of());
     }
 
     private ToolResult query(String sql) {
         ReadOnlyDatabase.QueryResult result = db.query(sql);
         return ToolResult.executed("SQL " + sql + " -> " + JSON.writeValueAsString(result.rows())
                         + (result.truncated() ? " (truncated)" : ""),
-                Map.of("sql", sql, "rows", result.rows()));
+                Map.of("sql", sql, "rows", result.rows(), Readings.KEY, Readings.ofQuery(sql, result.rows())));
     }
 
     private ToolResult runTests(String group) {

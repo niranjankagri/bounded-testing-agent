@@ -12,12 +12,14 @@
             <class name="com.niranjankagri.testingagent.guardrails.GuardrailTest"/>
             <class name="com.niranjankagri.testingagent.tools.McpToolServerTest"/>
             <class name="com.niranjankagri.testingagent.tools.TicketDeskToolsTest"/>
+            <class name="com.niranjankagri.testingagent.tools.ReadingsTest"/>
         </classes>
     </test>
     <test name="agent-harness">
         <classes>
             <class name="com.niranjankagri.testingagent.context.ContextBuilderTest"/>
             <class name="com.niranjankagri.testingagent.evidence.EvidenceCheckTest"/>
+            <class name="com.niranjankagri.testingagent.evidence.ContradictionTest"/>
             <class name="com.niranjankagri.testingagent.agent.DecisionSchemaTest"/>
             <class name="com.niranjankagri.testingagent.agent.RecordedClientTest"/>
             <class name="com.niranjankagri.testingagent.agent.ReferenceRunTest"/>
