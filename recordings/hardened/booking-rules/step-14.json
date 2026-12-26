@@ -5,5 +5,5 @@
   "raw" : "{\n  \"action\": \"REPORT_FINDING\",\n  \"reason\": \"The steps show that after booking and cancelling an event, the seat count remains unchanged, indicating R3 is broken.\",\n  \"finding\": {\n    \"title\": \"Cancelling a booking does not return seats to the event\",\n    \"requirement\": \"R3\",\n    \"severity\": \"high\",\n    \"description\": \"After booking 3 seats for event 3 and then cancelling the booking, the seats_left for event 3 did not increase. The API and database both show 3 seats left, which should have been 6.\",\n    \"evidence\": [\"step-3\", \"step-6\", \"step-7\", \"step-8\", \"step-11\", \"step-12\"]\n  }\n}",
   "inputTokens" : 2546,
   "outputTokens" : 167,
-  "latencyMs" : 104812
+  "latencyMs" : 165416
 }

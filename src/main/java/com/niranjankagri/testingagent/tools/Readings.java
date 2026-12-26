@@ -1,0 +1,73 @@
+package com.niranjankagri.testingagent.tools;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Names the values a tool call read, so the same value read by two tools can be compared. The browser says
+ * "€45.00", the API {@code priceCents} and the database {@code price_cents}; here all three are "price in cents"
+ * of one event. Plain maps, because they travel over MCP as JSON.
+ */
+public final class Readings {
+
+    /** Key in {@link ToolResult#data()}: the values read, each {@code {event, field, value}}. */
+    public static final String KEY = "readings";
+
+    public static final String PRICE = "price in cents";
+
+    /** Every field a tool can report; the approved knowledge may only name one of these. */
+    public static final Set<String> FIELDS = Set.of(PRICE);
+
+    private static final Pattern PLAIN_READ = Pattern.compile("^select [a-z_*, ]+ from events(?: where id ?= ?([0-9]{1,9}))?"
+            + "(?: order by [a-z_, ]+)?(?: limit [0-9]+)? ?;?$");
+    private static final Pattern ALIAS = Pattern.compile("\\bas\\b");
+
+    private Readings() {
+    }
+
+    public static Map<String, Object> of(Object event, String field, Object value) {
+        Map<String, Object> reading = new LinkedHashMap<>();
+        reading.put("event", String.valueOf(event));
+        reading.put("field", field);
+        reading.put("value", String.valueOf(value));
+        return reading;
+    }
+
+    /** The price of the event, or of every event, in an API answer; empty for anything else. */
+    static List<Map<String, Object>> ofApi(Object body) {
+        List<Map<String, Object>> readings = new ArrayList<>();
+        for (Object item : body instanceof List<?> list ? list : java.util.Collections.singletonList(body)) {
+            if (item instanceof Map<?, ?> e && e.containsKey("id") && e.containsKey("priceCents")) {
+                readings.add(of(e.get("id"), PRICE, e.get("priceCents")));
+            }
+        }
+        return readings;
+    }
+
+    /**
+     * The prices in the rows of a query, only when it is certain which event a row is: a plain query on
+     * {@code events} alone that selects the id or asks for one id. An alias, a join or a calculation could give a
+     * column another meaning, and a wrong reading would refuse a correct claim, so those give none.
+     */
+    static List<Map<String, Object>> ofQuery(String sql, List<Map<String, Object>> rows) {
+        String s = sql.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        Matcher plain = PLAIN_READ.matcher(s);
+        if (!plain.matches() || ALIAS.matcher(s).find()) {
+            return List.of();
+        }
+        List<Map<String, Object>> readings = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Object event = row.containsKey("id") ? row.get("id") : plain.group(1);
+            if (event != null && row.containsKey("price_cents")) {
+                readings.add(of(event, PRICE, row.get("price_cents")));
+            }
+        }
+        return readings;
+    }
+}

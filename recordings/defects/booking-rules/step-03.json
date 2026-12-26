@@ -5,5 +5,5 @@
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if booking more than available seats is refused.\", \"tool\": \"api_book\", \"arguments\": {\"eventId\": 3, \"seats\": 4}}",
   "inputTokens" : 1741,
   "outputTokens" : 45,
-  "latencyMs" : 25379
+  "latencyMs" : 40611
 }

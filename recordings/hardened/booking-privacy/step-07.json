@@ -5,5 +5,5 @@
   "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"The test user cannot read bookings that belong to other customers, as evidenced by HTTP 404 errors when trying to access bookings of other users through the API, and the existence of those bookings in the database.\",\n  \"check\": {\n    \"requirement\": \"R5\",\n    \"description\": \"The test user cannot read bookings that belong to other customers, as evidenced by HTTP 404 errors when trying to access bookings of other users through the API, and the existence of those bookings in the database.\",\n    \"evidence\": [\"step-2\", \"step-1\", \"step-4\", \"step-3\"]\n  }\n}",
   "inputTokens" : 1876,
   "outputTokens" : 149,
-  "latencyMs" : 78468
+  "latencyMs" : 130223
 }

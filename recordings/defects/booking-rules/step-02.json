@@ -5,5 +5,5 @@
   "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check the seats left for each event in the database to compare with the API response.\",\n  \"tool\": \"db_query\",\n  \"arguments\": {\n    \"sql\": \"SELECT id, seats_left FROM events\"\n  }\n}",
   "inputTokens" : 1680,
   "outputTokens" : 61,
-  "latencyMs" : 37840
+  "latencyMs" : 58801
 }

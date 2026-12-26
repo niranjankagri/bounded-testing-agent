@@ -5,5 +5,5 @@
   "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"Requirement R2 holds: booking more seats than available is refused, and seats left never goes below zero.\",\n  \"check\": {\n    \"requirement\": \"R2\",\n    \"description\": \"Booking more seats than available is refused, and seats left never goes below zero. Event 3 had 3 seats left, booking 3 seats was accepted, booking 4 seats was refused, and booking 7 seats was refused.\",\n    \"evidence\": [\"step-1\", \"step-3\", \"step-4\", \"step-5\", \"step-6\", \"step-7\", \"step-8\", \"step-9\"]\n  }\n}",
   "inputTokens" : 2226,
   "outputTokens" : 151,
-  "latencyMs" : 81783
+  "latencyMs" : 134828
 }
