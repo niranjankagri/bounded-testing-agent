@@ -9,9 +9,11 @@ import com.niranjankagri.testingagent.tools.ui.UiInspector;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -94,10 +96,8 @@ public final class TicketDeskTools {
         handlers.put("api_get_booking", a -> http("GET /api/bookings/" + number(a, "bookingId"),
                 api().booking(number(a, "bookingId"))));
         handlers.put("api_my_bookings", a -> http("GET /api/bookings", api().myBookings()));
-        handlers.put("api_book", a -> http("POST /api/bookings eventId=" + number(a, "eventId") + " seats="
-                + number(a, "seats"), api().book(number(a, "eventId"), (int) number(a, "seats"))));
-        handlers.put("api_cancel", a -> http("DELETE /api/bookings/" + number(a, "bookingId"),
-                api().cancel(number(a, "bookingId"))));
+        handlers.put("api_book", a -> book(number(a, "eventId"), (int) number(a, "seats")));
+        handlers.put("api_cancel", a -> cancel(number(a, "bookingId")));
         handlers.put("db_query", a -> query((String) a.get("sql")));
         handlers.put("run_tests", a -> runTests((String) a.get("group")));
         handlers.put("bug_file", this::fileBug);
@@ -128,18 +128,40 @@ public final class TicketDeskTools {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("request", request);
         data.put("status", r.status());
-        data.put("body", r.body() == null ? null : JSON.treeToValue(r.body(), Object.class));
+        Object body = r.body() == null ? null : JSON.treeToValue(r.body(), Object.class);
+        data.put("body", body);
+        data.put(Readings.READ, Readings.ofApi(body));
         return ToolResult.executed(request + " -> HTTP " + r.status() + " " + (r.body() == null ? "" : r.body()), data);
+    }
+
+    private ToolResult book(long event, int seats) {
+        TicketDeskApi.Response r = api().book(event, seats);
+        ToolResult result = http("POST /api/bookings eventId=" + event + " seats=" + seats, r);
+        result.data().put(Readings.CHANGE, Readings.change(event, seats + " seats: HTTP " + r.status()));
+        return result;
+    }
+
+    private ToolResult cancel(long booking) {
+        TicketDeskApi.Response r = api().cancel(booking);
+        ToolResult result = http("DELETE /api/bookings/" + booking, r);
+        // A refused cancellation does not say which event it was for, and changed none
+        if (r.ok()) {
+            result.data().put(Readings.CHANGE, Readings.change(r.body().get("eventId").asLong(), "booking " + booking
+                    + " of " + r.body().get("seats").asInt() + " seats: HTTP " + r.status()));
+        }
+        return result;
     }
 
     private ToolResult viewEvents() {
         UiInspector.EventsView view = ui.events("events-" + (++screenshots));
         StringBuilder text = new StringBuilder("Events page shows:");
+        List<Map<String, Object>> readings = new ArrayList<>();
         for (var row : view.rows()) {
             text.append(" [id ").append(row.id()).append(' ').append(row.name()).append(", price ")
                     .append(withCents(row.price())).append(", seats left ").append(row.seatsLeft()).append(']');
+            readings.addAll(shown(row.id(), row.price(), row.seatsLeft()));
         }
-        return ToolResult.executed(text.toString(), Map.of("rows", view.rows()),
+        return ToolResult.executed(text.toString(), Map.of("rows", view.rows(), Readings.READ, readings),
                 List.of(view.screenshot().toString()));
     }
 
@@ -149,7 +171,8 @@ public final class TicketDeskTools {
         return ToolResult.executed("Event page " + id + " (" + view.name() + ") shows price " + withCents(view.price())
                         + ", seats left " + view.seatsLeft() + "; loaded in " + view.loadMillis() + " ms (" + speed + ")",
                 Map.of("eventId", id, "name", view.name(), "price", view.price(), "seatsLeft", view.seatsLeft(),
-                        "loadMillis", view.loadMillis()),
+                        "loadMillis", view.loadMillis(),
+                        Readings.READ, shown(id, view.price(), view.seatsLeft())),
                 List.of(view.screenshot().toString()));
     }
 
@@ -159,19 +182,27 @@ public final class TicketDeskTools {
      * noticing that the numbers differ is still the model's job.
      */
     static String withCents(String shown) {
+        return cents(shown).map(c -> shown + " (" + c + " cents)").orElse(shown);
+    }
+
+    private static Optional<Long> cents(String shown) {
         String digits = shown.replaceAll("[^0-9.]", "");
-        if (!digits.matches("[0-9]+([.][0-9]{1,2})?")) {
-            return shown;
-        }
-        long cents = new java.math.BigDecimal(digits).movePointRight(2).longValueExact();
-        return shown + " (" + cents + " cents)";
+        return digits.matches("[0-9]+([.][0-9]{1,2})?")
+                ? Optional.of(new java.math.BigDecimal(digits).movePointRight(2).longValueExact())
+                : Optional.empty();
+    }
+
+    /** What a page showed for one event; a price that cannot be read as an amount is left as the page had it. */
+    private static List<Map<String, Object>> shown(long event, String price, int seatsLeft) {
+        return List.of(Readings.of(event, Readings.PRICE, cents(price).map(String::valueOf).orElse(price)),
+                Readings.of(event, Readings.SEATS, seatsLeft));
     }
 
     private ToolResult query(String sql) {
         ReadOnlyDatabase.QueryResult result = db.query(sql);
         return ToolResult.executed("SQL " + sql + " -> " + JSON.writeValueAsString(result.rows())
                         + (result.truncated() ? " (truncated)" : ""),
-                Map.of("sql", sql, "rows", result.rows()));
+                Map.of("sql", sql, "rows", result.rows(), Readings.READ, Readings.ofQuery(sql, result.rows())));
     }
 
     private ToolResult runTests(String group) {

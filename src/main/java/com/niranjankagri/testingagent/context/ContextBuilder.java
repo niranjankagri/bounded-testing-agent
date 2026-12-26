@@ -44,6 +44,7 @@ public final class ContextBuilder {
     private final List<String> goalRequirements;
     private final KnowledgeBase knowledge;
     private final int maxSteps;
+    private final int maxWrites;
     private final Set<String> writingTools;
 
     public ContextBuilder(Goal goal, KnowledgeBase knowledge, List<ToolSpec> tools) {
@@ -51,6 +52,7 @@ public final class ContextBuilder {
         this.goalRequirements = List.copyOf(goal.requirements());
         this.knowledge = knowledge;
         this.maxSteps = goal.budget().maxSteps();
+        this.maxWrites = goal.budget().maxWrites();
         this.writingTools = tools.stream().filter(ToolSpec::writes).map(ToolSpec::name).collect(Collectors.toSet());
         StringBuilder s = new StringBuilder();
         s.append("# Goal: ").append(goal.title()).append('\n').append(goal.objective()).append("\n\n");
@@ -129,6 +131,12 @@ public final class ContextBuilder {
             s.append("\nYour last call repeated ").append(lastRepeatOf)
                     .append(". Its result is above: use it and go on to the next part of the goal.\n");
         }
+        String readings = ReadingTimeline.lines(steps);
+        if (!readings.isEmpty()) {
+            s.append("\n# Your readings side by side\n").append(readings)
+                    .append("Each line is one value every time you read it, in step order; [ ] are your calls that "
+                            + "asked for a change. Compare the values with the requirement before you report it.\n");
+        }
         if (!memory.accepted().isEmpty()) {
             s.append("\n# Findings accepted\n");
             memory.accepted().forEach(a -> s.append("- ").append(a.finding().requirement()).append(": ")
@@ -148,6 +156,13 @@ public final class ContextBuilder {
         }
         if (lastRepeatOf != null || !memory.rejected().isEmpty() || stepsLeft * 2 <= maxSteps) {
             appendCitableSteps(s, open, steps);
+        }
+        if (maxWrites > 0) {
+            // The tool server counts attempts, so a booking the app refused is used up too
+            long used = steps.stream().filter(step -> executedCall(step)
+                    && writingTools.contains(step.decision().tool())).count();
+            s.append("\nData-changing calls left: ").append(Math.max(0, maxWrites - used)).append(" of ").append(maxWrites)
+                    .append(" (a booking the app refuses counts too).");
         }
         s.append("\nSteps left: ").append(stepsLeft).append(". Give your next decision as JSON.");
         return s.toString();

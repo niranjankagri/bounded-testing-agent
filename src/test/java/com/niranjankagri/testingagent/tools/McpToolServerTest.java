@@ -56,6 +56,15 @@ public class McpToolServerTest {
         assertTrue(r.summary().contains("Jazz Night"), r.summary());
     }
 
+    @Test(description = "The values a call read arrive with it, named the same way for the API and the database")
+    public void readingsTravelOverMcp() {
+        Object api = channel.call("api_get_event", Map.of("eventId", 1)).data().get(Readings.READ);
+        Object db = channel.call("db_query", Map.of("sql", "SELECT id, price_cents, seats_left FROM events WHERE id = 1"))
+                .data().get(Readings.READ);
+        assertEquals(api, List.of(Readings.of(1, Readings.PRICE, 5200), Readings.of(1, Readings.SEATS, 38)));
+        assertEquals(db, api);
+    }
+
     @Test(description = "The server refuses a tool it did not list")
     public void unlistedToolIsRefused() {
         assertEquals(channel.call("api_cancel", Map.of("bookingId", 1)).verdict(), ToolResult.Verdict.BLOCKED);
