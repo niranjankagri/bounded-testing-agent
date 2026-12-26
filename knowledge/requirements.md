@@ -23,3 +23,10 @@ These requirements say that a value is the same wherever it is read. A claim tha
 while the run's own readings of that value differ.
 
 - R4: price in cents. A page must show the price the API returns.
+
+## Read before and after a change
+
+These requirements say what a change does to a value. A claim about one of them, broken or holding, is turned down until
+the run has read the value right before and right after that change, with nothing else changing it in between.
+
+- R3: seats left around api_cancel. Without the count between booking and cancelling nobody can tell what came back.

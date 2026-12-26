@@ -12,17 +12,25 @@ import java.util.regex.Pattern;
 /**
  * Names the values a tool call read, so the same value read by two tools can be compared. The browser says
  * "€45.00", the API {@code priceCents} and the database {@code price_cents}; here all three are "price in cents"
- * of one event. Plain maps, because they travel over MCP as JSON.
+ * of one event. Plain maps, because they travel over MCP as JSON. A call that changed an event's seats says so
+ * too ({@link #CHANGED}), so a reading can be placed before or after the change.
  */
 public final class Readings {
 
     /** Key in {@link ToolResult#data()}: the values read, each {@code {event, field, value}}. */
     public static final String KEY = "readings";
 
+    /** Key in {@link ToolResult#data()}: the event whose seats this call booked or gave back; absent when refused. */
+    public static final String CHANGED = "changedEvent";
+
     public static final String PRICE = "price in cents";
+    public static final String SEATS = "seats left";
 
     /** Every field a tool can report; the approved knowledge may only name one of these. */
-    public static final Set<String> FIELDS = Set.of(PRICE);
+    public static final Set<String> FIELDS = Set.of(PRICE, SEATS);
+
+    /** The tools that report {@link #CHANGED}; the approved knowledge may only name one of these. */
+    public static final Set<String> CHANGING_TOOLS = Set.of("api_book", "api_cancel");
 
     private static final Pattern PLAIN_READ = Pattern.compile("^select [a-z_*, ]+ from events(?: where id ?= ?([0-9]{1,9}))?"
             + "(?: order by [a-z_, ]+)?(?: limit [0-9]+)? ?;?$");
@@ -39,19 +47,20 @@ public final class Readings {
         return reading;
     }
 
-    /** The price of the event, or of every event, in an API answer; empty for anything else. */
+    /** The price and seats left of the event, or of every event, in an API answer; empty for anything else. */
     static List<Map<String, Object>> ofApi(Object body) {
         List<Map<String, Object>> readings = new ArrayList<>();
         for (Object item : body instanceof List<?> list ? list : java.util.Collections.singletonList(body)) {
-            if (item instanceof Map<?, ?> e && e.containsKey("id") && e.containsKey("priceCents")) {
-                readings.add(of(e.get("id"), PRICE, e.get("priceCents")));
+            if (item instanceof Map<?, ?> e && e.containsKey("id")) {
+                add(readings, e.get("id"), PRICE, e.get("priceCents"));
+                add(readings, e.get("id"), SEATS, e.get("seatsLeft"));
             }
         }
         return readings;
     }
 
     /**
-     * The prices in the rows of a query, only when it is certain which event a row is: a plain query on
+     * The prices and seats left in the rows of a query, only when it is certain which event a row is: a plain query on
      * {@code events} alone that selects the id or asks for one id. An alias, a join or a calculation could give a
      * column another meaning, and a wrong reading would refuse a correct claim, so those give none.
      */
@@ -64,10 +73,15 @@ public final class Readings {
         List<Map<String, Object>> readings = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Object event = row.containsKey("id") ? row.get("id") : plain.group(1);
-            if (event != null && row.containsKey("price_cents")) {
-                readings.add(of(event, PRICE, row.get("price_cents")));
-            }
+            add(readings, event, PRICE, row.get("price_cents"));
+            add(readings, event, SEATS, row.get("seats_left"));
         }
         return readings;
+    }
+
+    private static void add(List<Map<String, Object>> readings, Object event, String field, Object value) {
+        if (event != null && value != null) {
+            readings.add(of(event, field, value));
+        }
     }
 }

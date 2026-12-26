@@ -56,12 +56,12 @@ public class McpToolServerTest {
         assertTrue(r.summary().contains("Jazz Night"), r.summary());
     }
 
-    @Test(description = "The prices a call read arrive with it, named the same way for the API and the database")
+    @Test(description = "The price and seats a call read arrive with it, named the same way for the API and the database")
     public void readingsTravelOverMcp() {
         Object api = channel.call("api_get_event", Map.of("eventId", 1)).data().get(Readings.KEY);
-        Object db = channel.call("db_query", Map.of("sql", "SELECT price_cents FROM events WHERE id = 1"))
+        Object db = channel.call("db_query", Map.of("sql", "SELECT price_cents, seats_left FROM events WHERE id = 1"))
                 .data().get(Readings.KEY);
-        assertEquals(api, List.of(Readings.of(1, Readings.PRICE, 5200)));
+        assertEquals(api, List.of(Readings.of(1, Readings.PRICE, 5200), Readings.of(1, Readings.SEATS, 38)));
         assertEquals(db, api);
     }
 

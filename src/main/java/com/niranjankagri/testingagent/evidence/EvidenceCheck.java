@@ -8,6 +8,7 @@ import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,9 +32,12 @@ import java.util.stream.Collectors;
  *       approved knowledge names the requirements that ask for one value everywhere (R4, the price), and the
  *       latest reading from every tool must agree. All readings of the run count, not only the cited ones,
  *       or leaving out the awkward step would be enough to get past the check.</li>
+ *   <li>a claim about what a change does (R3, cancelling gives seats back), broken or holding, needs the value
+ *       read right before and right after such a change. A model that books 3 seats, cancels and reads 3 left
+ *       cannot tell whether they came back; it guessed "not returned" on a build where they were.</li>
  * </ol>
- * The last rule finds the difference in code, so a defect reported after such a refusal is not one the model
- * noticed by itself. Beyond it, this cannot check whether the observations mean what the model says they mean:
+ * The fifth rule finds the difference in code, so a defect reported after such a refusal is not one the model
+ * noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot check whether the observations mean what the model says they mean:
  * that is what the person approving the bug report is for, and what the scorecard measures against expected results.
  */
 public final class EvidenceCheck {
@@ -53,7 +57,8 @@ public final class EvidenceCheck {
      * @return why the finding is not supported, or {@code null} when it is
      */
     public String problem(Decision.Finding finding, RunMemory memory) {
-        return problem(finding.requirement(), finding.evidence(), memory);
+        String problem = problem(finding.requirement(), finding.evidence(), memory);
+        return problem != null ? problem : notReadAround(finding.requirement(), memory);
     }
 
     /**
@@ -61,7 +66,58 @@ public final class EvidenceCheck {
      */
     public String problem(Decision.Check check, RunMemory memory) {
         String problem = problem(check.requirement(), check.evidence(), memory);
+        if (problem == null) {
+            problem = notReadAround(check.requirement(), memory);
+        }
         return problem != null ? problem : contradiction(check.requirement(), memory);
+    }
+
+    /**
+     * What is missing to judge a requirement about a change, or {@code null}: one successful change is enough when the
+     * run read the event's value between the previous change to that event and this one, and again before the next.
+     * All steps of the run count, cited or not. When every change lacks a reading, the last one is described.
+     */
+    private String notReadAround(String requirement, RunMemory memory) {
+        KnowledgeBase.AroundChange rule = knowledge.aroundChange(requirement).orElse(null);
+        if (rule == null) {
+            return null;
+        }
+        String missing = "no " + rule.tool() + " has succeeded in this run";
+        // Per event: was the value read since its last change, and the change still waiting for a reading after it
+        Set<String> readSinceChange = new HashSet<>();
+        Set<String> waiting = new HashSet<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            Object changed = step.result().data().get(Readings.CHANGED);
+            if (changed != null) {
+                String event = String.valueOf(changed);
+                boolean readBefore = readSinceChange.remove(event);
+                waiting.remove(event);
+                if (rule.tool().equals(step.decision().tool())) {
+                    String where = rule.field() + " of event " + event + " was not read ";
+                    missing = where + (readBefore ? "after " : "right before ") + rule.tool() + " (" + step.id() + ")";
+                    if (readBefore) {
+                        waiting.add(event);
+                    }
+                }
+            }
+            for (String event : eventsRead(step, rule.field())) {
+                if (waiting.contains(event)) {
+                    return null;
+                }
+                readSinceChange.add(event);
+            }
+        }
+        return missing + "; read it between the booking and " + rule.tool() + ", and again after";
+    }
+
+    private static List<String> eventsRead(RunMemory.Step step, String field) {
+        return step.result().data().get(Readings.KEY) instanceof List<?> readings
+                ? readings.stream().filter(r -> r instanceof Map<?, ?> m && field.equals(m.get("field")))
+                        .map(r -> String.valueOf(((Map<?, ?>) r).get("event"))).toList()
+                : List.of();
     }
 
     /**

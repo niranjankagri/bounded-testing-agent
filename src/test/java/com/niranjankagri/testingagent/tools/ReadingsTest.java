@@ -29,6 +29,13 @@ public class ReadingsTest {
         }
     }
 
+    @Test
+    public void seatsLeftAreReadFromTheApiAndTheDatabase() {
+        List<Map<String, Object>> seats = List.of(Readings.of(3, Readings.SEATS, 0));
+        assertEquals(Readings.ofQuery("SELECT seats_left FROM events WHERE id = 3", List.of(Map.of("seats_left", 0))), seats);
+        assertEquals(Readings.ofApi(Map.of("id", 3, "seatsLeft", 0)), seats);
+    }
+
     @DataProvider
     public Object[][] uncertain() {
         return new Object[][]{
