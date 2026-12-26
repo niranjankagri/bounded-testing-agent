@@ -37,8 +37,8 @@ import java.util.stream.Collectors;
  *       cannot tell whether they came back; it guessed "not returned" on a build where they were.</li>
  * </ol>
  * The fifth rule finds the difference in code, so a defect reported after such a refusal is not one the model
- * noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot check whether the observations mean what the model says they mean:
- * that is what the person approving the bug report is for, and what the scorecard measures against expected results.
+ * noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
+ * check whether the observations mean what the model says they mean: that is what the person approving the bug report is for, and what the scorecard measures against expected results.
  */
 public final class EvidenceCheck {
 
