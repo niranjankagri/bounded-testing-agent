@@ -2,8 +2,8 @@
   "step" : 9,
   "stableHash" : "6f2ffcda4e0d0480",
   "model" : "qwen2.5:14b",
-  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"The events page and each event page show the event's current price, the same price the API returns.\",\n  \"check\": {\n    \"requirement\": \"R4\",\n    \"description\": \"The events page and each event page show the event's current price, the same price the API returns. The UI and API prices match for all events.\",\n    \"evidence\": [\"step-1\", \"step-2\", \"step-3\", \"step-6\", \"step-4\", \"step-2\", \"step-5\", \"step-7\"]\n  }\n}",
+  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"The events page and each event page show the event's current price, the same price the API returns.\",\n  \"check\": {\n    \"requirement\": \"R4\",\n    \"description\": \"The events page and each event page show the event's current price, the same price the API returns. The events page shows: [id 1 Jazz Night, price €52.00 (5200 cents), seats left 38] [id 2 Comedy Club, price €25.00 (2500 cents), seats left 60] [id 3 Chamber Concert, price €38.00 (3800 cents), seats left 3]. The API returns: [id 1 Jazz Night, price 5200 cents, seatsLeft 38] [id 2 Comedy Club, price 2500 cents, seatsLeft 60] [id 3 Chamber Concert, price 3800 cents, seatsLeft 3].\",\n    \"evidence\": [\"step-1\", \"step-2\", \"step-3\", \"step-4\", \"step-5\", \"step-6\", \"step-7\"]\n  }\n}",
   "inputTokens" : 2111,
-  "outputTokens" : 135,
-  "latencyMs" : 72724
+  "outputTokens" : 272,
+  "latencyMs" : 216420
 }

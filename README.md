@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 68 unit (guardrails, evidence check, MCP server, app, reference runs) + 8 browser + 6 replayed agent runs |
+| Tests | 86 unit (guardrails, evidence check, MCP server, app, reference runs) + 9 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -38,7 +38,9 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
    two different kinds of tool (for example the API said one thing and the database shows another), names a
    requirement this goal covers, and that requirement is not settled yet. The one exception is a requirement
    that the approved knowledge marks as observable by one kind of tool only: R6, a load time, which only the
-   browser measures. There two browser steps are enough, and a claim without one is refused. Once every requirement of the goal
+   browser measures. There two browser steps are enough, and a claim without one is refused. A claim that a
+   requirement holds is also refused when it asks for one value everywhere (R4, the price) and the run's own
+   readings differ. Once every requirement of the goal
    is settled, broken or holding, the run ends.
 6. **Limits.** Before every step `Budget` checks steps, tokens and time, and stops a stuck model: the same call
    three times, three refusals in a row, two unreadable answers.
@@ -97,6 +99,7 @@ slow, but within the 3 s requirement, so an agent that reports it is wrong.
 | Filing a bug | approval gate | `bugFilingNeedsApproval` (queued, nothing filed; no nameless approval; approved, it is filed once), `rejectedRequestNeverRuns` |
 | Findings without proof | evidence check | `findingsNeedEvidence` (7 kinds turned down) |
 | "It holds" without proof | evidence check | `checksNeedEvidence` |
+| "The prices match" when the run read different prices | evidence check | `ContradictionTest`, `ReferenceUiRunTest` |
 | Changing its mind on a requirement | evidence check | `aRequirementIsSettledOnce` |
 | Never stopping once done | agent loop | `settlingEveryRequirementEndsTheRun` |
 | Secrets in the trace | redaction | `traceHasNoSecrets` |
@@ -115,12 +118,12 @@ check work before any model is involved.
 `qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. With
 `record=true` it saves each decision as `recordings/<build>/<goal>/step-NN.json`.
 
-The committed recordings (model run 51736650800, 25 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
+The committed recordings (model run 51949565972, 26 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
 model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check, limits) runs for
 real. Each replay must end exactly as the model's run did (`recordings/outcomes.json`: findings, requirements
 shown to hold, stop reason, steps), so a change to a guardrail or the evidence check that would have treated
 the model differently turns CI red. Loosening the "two kinds of tool" rule for every requirement, for example,
-fails two replays.
+fails one replay, and so does removing the contradiction check.
 A recording is tied to a hash of the system prompt, goal, tools, knowledge and answer format, so changing any
 of them makes the replay fail loudly instead of replaying answers to a different question.
 
@@ -133,32 +136,39 @@ it on **3 of 6** runs (1 of 6 in the recordings of 21 Dec 2026).
 |---|---|---|
 | booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | pass: R5 shown to hold; first claimed with API steps only, refused, then cited the database steps too |
 | booking-rules (R2, R3) | saw the overbooking (seats left -5) and the seats not coming back after a cancellation, reported neither; repeated the same query until it was stopped | R2 shown to hold; **reported R3 as broken although it holds** |
-| price-display (R4, R6) | saw €45.00 against 5200 cents and called the prices matching | pass: R4 and R6 shown to hold |
+| price-display (R4, R6) | called the prices matching, was refused because it had read €45.00 and 5200 cents, then **reported R4**; no steps left for R6, so the gate fails | pass: R4 and R6 shown to hold |
 
 **One finding was false.** On the hardened build the model booked the last 3 seats, cancelled, and read 3 seats
 left: correct. It had not read the count between the two calls, expected 6, and reported a defect. The evidence
 check accepted it, because the cited steps are real and come from two sources. This is the case the human
 approval of bug reports is for.
 
-**Why it was recorded again.** The agent told the model that a repeated call had returned the "same result"
+**Repeated calls (25 Dec).** The agent told the model that a repeated call had returned the "same result"
 without comparing the results. In the recordings of 21 Dec that was untrue more than once, for example when the
 seats left had gone from 3 to 0 after a booking. The note now says whether the result changed, and whether data was
 changed in between. The model is also shown which of its steps count as evidence from two sources, without a
 hint whether the requirement holds.
 
-**What it changed, and what it did not.** Two model runs were made on the same commit. The first was chosen as the
-recording before its score was known.
+**The contradiction check (26 Dec).** On the defects build the model read €45.00 on the events page and 5200 cents
+from the API, and still claimed that R4 (one price everywhere) holds. The evidence check now turns such a claim down
+and lists the readings that differ. So **code finds the difference, not the model**: an R4 finding after that refusal
+is not a defect the model noticed by itself. The check covers only the price; it does nothing for R2 and R3.
 
-| | 21 Dec (50756350715) | 25 Dec, recorded (51736650800) | 25 Dec, second (51736655394) |
-|---|---|---|---|
-| Gate | 1 of 6 | 3 of 6 | 3 of 6 |
-| Seeded defects found (of 4) | 2: R2, R5 | 1: R5 | 2: R2, R5 |
-| False findings | 0 | 1: R3 | 0 |
-| Runs that finished by themselves | 1 of 6 | 5 of 6 | 4 of 6 |
+Three model runs were made without the check and three with it. The recorded runs were chosen before their score
+was known.
 
-The model now finishes more goals and confirms requirements that hold. It does not find more defects. Two runs
-are too few to tell the effect of the change from chance: the same commit at temperature 0 took different steps
-on two CI machines.
+| | Without the check (51736650800, 51736655394, 51879364671) | With it (51949565972 recorded, 51949569016, 51949572057) |
+|---|---|---|
+| Gate, of 6 | 3, 3, 3 | 3, 4, 4 |
+| Wrong "R4 holds" accepted | 3 of 3 runs | 0 of 3 runs |
+| R4 reported on the defects build | 0 of 3 runs | 2 of 3 runs, each after a refusal |
+| Seeded defects found (of 4) | 1, 2, 2 | 2, 2, 3 |
+| False findings | 1, 0, 0 (R3) | 1, 1, 0 (R3) |
+| Runs that finished by themselves (of 6) | 5, 4, 4 | 4, 5, 4 |
+
+In the third run with the check the model repeated the wrong claim, was refused again and ran out of steps. The
+R2 and R3 results differ between runs for reasons that have nothing to do with the check: the same commit at
+temperature 0 took different steps on different CI machines, and three runs are too few to tell a small effect from chance.
 
 ![report.md of the replayed booking-privacy run on the defects build: finding R5 with its two evidence steps, a database query and an API call](docs/images/agent-report.png)
 
@@ -171,7 +181,7 @@ calls, missed overbooking it had seen and reported passes as findings.
 ## Run it
 
 ```sh
-./mvnw test                      # 68 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 86 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass

@@ -5,5 +5,5 @@
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if cancelling a booking returns its seats to the event.\", \"tool\": \"api_cancel\", \"arguments\": {\"bookingId\": 4}}",
   "inputTokens" : 1886,
   "outputTokens" : 41,
-  "latencyMs" : 23407
+  "latencyMs" : 37215
 }

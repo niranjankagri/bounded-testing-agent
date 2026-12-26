@@ -2,8 +2,8 @@
   "step" : 8,
   "stableHash" : "6f2ffcda4e0d0480",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"REPORT_CHECKED\", \"reason\": \"R6 holds as all pages load within 3 seconds, as observed in UI steps.\", \"check\": {\"requirement\": \"R6\", \"description\": \"All pages load within 3 seconds: Events page (step-1) and event pages for Jazz Night (step-3), Comedy Club (step-4), and Chamber Concert (step-5) all load within the 3 second limit.\", \"evidence\": [\"step-1\", \"step-3\", \"step-4\", \"step-5\"]}}",
+  "raw" : "{\"action\": \"REPORT_CHECKED\", \"reason\": \"R6 holds as all pages load within 3 seconds, as observed in UI steps.\", \"check\": {\"requirement\": \"R6\", \"description\": \"All pages load within 3 seconds: Events page (step-1), Jazz Night (step-3), Comedy Club (step-4), Chamber Concert (step-5).\", \"evidence\": [\"step-1\", \"step-3\", \"step-4\", \"step-5\"]}}",
   "inputTokens" : 2090,
-  "outputTokens" : 121,
-  "latencyMs" : 71119
+  "outputTokens" : 108,
+  "latencyMs" : 101583
 }

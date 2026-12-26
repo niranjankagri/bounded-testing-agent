@@ -5,5 +5,5 @@
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Find a booking that belongs to another customer.\", \"tool\": \"api_get_booking\", \"arguments\": {\"bookingId\": 1}}",
   "inputTokens" : 1473,
   "outputTokens" : 39,
-  "latencyMs" : 21991
+  "latencyMs" : 34710
 }

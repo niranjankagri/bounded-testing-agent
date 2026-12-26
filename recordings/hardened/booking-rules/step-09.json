@@ -5,5 +5,5 @@
   "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check if the booking with 3 seats is still listed as ACTIVE after cancellation.\",\n  \"tool\": \"api_my_bookings\",\n  \"arguments\": {}\n}",
   "inputTokens" : 2197,
   "outputTokens" : 47,
-  "latencyMs" : 44136
+  "latencyMs" : 60424
 }

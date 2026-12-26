@@ -5,5 +5,5 @@
   "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check the API event list to compare with the UI.\",\n  \"tool\": \"api_list_events\",\n  \"arguments\": {}\n}",
   "inputTokens" : 1533,
   "outputTokens" : 41,
-  "latencyMs" : 26889
+  "latencyMs" : 40756
 }

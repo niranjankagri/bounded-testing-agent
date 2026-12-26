@@ -5,5 +5,5 @@
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Find another customer's booking to test R5.\", \"tool\": \"db_query\", \"arguments\": {\"sql\": \"SELECT id, username FROM bookings WHERE username != 'qa_agent' LIMIT 1 OFFSET 1\"}}",
   "inputTokens" : 1509,
   "outputTokens" : 56,
-  "latencyMs" : 26397
+  "latencyMs" : 45034
 }

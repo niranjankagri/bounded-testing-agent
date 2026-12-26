@@ -5,5 +5,5 @@
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if the seats were returned to the event after cancellation.\", \"tool\": \"db_query\", \"arguments\": {\"sql\": \"SELECT seats_left FROM events WHERE id = 3\"}}",
   "inputTokens" : 1937,
   "outputTokens" : 49,
-  "latencyMs" : 26989
+  "latencyMs" : 43551
 }
