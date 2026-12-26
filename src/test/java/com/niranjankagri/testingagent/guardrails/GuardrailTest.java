@@ -325,13 +325,17 @@ public class GuardrailTest {
                 .then(Decision.callTool("api", "api_get_event", Map.of("eventId", 3)))
                 .then(Decision.callTool("db", "db_query", Map.of("sql", "SELECT seats_left FROM events WHERE id = 3")))
                 .then(Decision.checked("holds", check("R2", List.of("step-1", "step-2"))))
-                .then(Decision.checked("holds", check("R3", List.of("step-1", "step-2"))))
+                .then(Decision.callTool("book", "api_book", Map.of("eventId", 2, "seats", 1)))
+                .then(Decision.callTool("booked", "api_get_event", Map.of("eventId", 2)))
+                .then(Decision.callTool("cancel", "api_cancel", Map.of("bookingId", 4)))
+                .then(Decision.callTool("back", "db_query", Map.of("sql", "SELECT seats_left FROM events WHERE id = 2")))
+                .then(Decision.checked("holds", check("R3", List.of("step-5", "step-7"))))
                 // Never reached: the loop stops after R3
                 .then(Decision.callTool("more", "api_list_events", Map.of()));
         RunResult r = run(model);
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
-        assertEquals(r.steps().size(), 4);
-        assertEquals(model.prompts().size(), 4);
+        assertEquals(r.steps().size(), 8);
+        assertEquals(model.prompts().size(), 8);
         assertContains(r.summary(), "R2 holds, R3 holds");
         assertContains(model.prompts().get(3).user(), "Still to settle (broken or holding): R3.");
     }

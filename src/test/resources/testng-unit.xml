@@ -20,6 +20,7 @@
             <class name="com.niranjankagri.testingagent.context.ContextBuilderTest"/>
             <class name="com.niranjankagri.testingagent.evidence.EvidenceCheckTest"/>
             <class name="com.niranjankagri.testingagent.evidence.ContradictionTest"/>
+            <class name="com.niranjankagri.testingagent.evidence.ReadAroundChangeTest"/>
             <class name="com.niranjankagri.testingagent.agent.DecisionSchemaTest"/>
             <class name="com.niranjankagri.testingagent.agent.RecordedClientTest"/>
             <class name="com.niranjankagri.testingagent.agent.ReferenceRunTest"/>

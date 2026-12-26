@@ -2,8 +2,8 @@
   "step" : 7,
   "stableHash" : "6f2ffcda4e0d0480",
   "model" : "qwen2.5:14b",
-  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check the price and seats left for event 2 and 3 in the API to compare with the UI.\",\n  \"tool\": \"api_get_event\",\n  \"arguments\": {\n    \"eventId\": 2\n  }\n}",
+  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check the price and seats left for event 2 in the API to compare with the UI.\", \"tool\": \"api_get_event\", \"arguments\": {\"eventId\": 2}}",
   "inputTokens" : 2022,
-  "outputTokens" : 61,
-  "latencyMs" : 66171
+  "outputTokens" : 48,
+  "latencyMs" : 25619
 }

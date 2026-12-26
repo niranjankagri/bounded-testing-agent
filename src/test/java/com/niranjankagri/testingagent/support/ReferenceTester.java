@@ -49,6 +49,7 @@ public final class ReferenceTester implements ModelClient {
 
     /** R2 then R3, each checked through the API and confirmed in the database. */
     public static ReferenceTester bookingRules() {
+        long[] booking = new long[1];
         List<Function<String, Optional<Decision>>> plan = new ArrayList<>();
         plan.add(u -> call("try 5 seats with 3 left", "api_book", Map.of("eventId", 3, "seats", 5)));
         plan.add(u -> call("what did the database store", "db_query",
@@ -62,7 +63,12 @@ public final class ReferenceTester implements ModelClient {
                 "POST /api/bookings for 5 seats of event 3 was refused with 3 seats left; seats_left is still 3.",
                 List.of("step-1", "step-2")));
         plan.add(u -> call("book 2 seats to cancel", "api_book", Map.of("eventId", 2, "seats", 2)));
-        plan.add(u -> call("cancel it", "api_cancel", Map.of("bookingId", lastBookingId(u))));
+        plan.add(u -> {
+            booking[0] = lastBookingId(u);
+            return call("how many are left while it is booked", "db_query",
+                    Map.of("sql", "SELECT id, seats_left FROM events WHERE id = 2"));
+        });
+        plan.add(u -> call("cancel it", "api_cancel", Map.of("bookingId", booking[0])));
         plan.add(u -> call("are the seats back", "db_query",
                 Map.of("sql", "SELECT id, seats_left FROM events WHERE id = 2")));
         plan.add(u -> lastLine(u).contains("\"seats_left\":58")

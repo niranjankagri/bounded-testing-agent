@@ -1,7 +1,7 @@
 {
-  "_comment": "What qwen2.5:14b did in model run 51949565972 (26 Dec 2026), the run these recordings come from. The replay must reproduce it exactly. The quality gate (evals/expected.json) is reported next to it: this model passes 3 of 6. Re-record and update this file together.",
+  "_comment": "What qwen2.5:14b did in model run 51961127233 (26 Dec 2026), the run these recordings come from. The replay must reproduce it exactly. The quality gate (evals/expected.json) is reported next to it: this model passes 4 of 6. Re-record and update this file together.",
   "model": "qwen2.5:14b",
-  "run": "51949565972",
+  "run": "51961127233",
   "defects": {
     "booking-privacy": {
       "found": [
@@ -21,8 +21,10 @@
       "found": [
         "R4"
       ],
-      "holds": [],
-      "stop": "STEP_LIMIT",
+      "holds": [
+        "R6"
+      ],
+      "stop": "GOAL_REACHED",
       "steps": 12
     }
   },
@@ -36,23 +38,21 @@
       "steps": 7
     },
     "booking-rules": {
-      "found": [
-        "R3"
-      ],
+      "found": [],
       "holds": [
         "R2"
       ],
-      "stop": "GOAL_REACHED",
+      "stop": "STEP_LIMIT",
       "steps": 14
     },
     "price-display": {
       "found": [],
       "holds": [
-        "R6",
-        "R4"
+        "R4",
+        "R6"
       ],
       "stop": "GOAL_REACHED",
-      "steps": 9
+      "steps": 10
     }
   }
 }

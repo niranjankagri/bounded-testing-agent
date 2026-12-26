@@ -28,6 +28,18 @@ public final class KnowledgeBase {
     /** A line of the section "Same value from every source": {@code - R4: price in cents. Why it must be the same.} */
     private static final Pattern SAME_VALUE = Pattern.compile("^- (R\\d+): ([a-z ]+)\\. (.+)$", Pattern.MULTILINE);
 
+    /** A line of the section "Read before and after a change": {@code - R3: seats left around api_cancel. Why.} */
+    private static final Pattern AROUND = Pattern.compile("^- (R\\d+): ([a-z ]+) around ([a-z_]+)\\. (.+)$", Pattern.MULTILINE);
+
+    /**
+     * A requirement about what a change does to a value: a claim needs the value read right before and after it.
+     *
+     * @param field the value, one of {@link Readings#FIELDS}
+     * @param tool  the call that makes the change, one of {@link Readings#CHANGING_TOOLS}
+     */
+    public record AroundChange(String field, String tool) {
+    }
+
     /**
      * A requirement that only one kind of tool can observe, such as a load time that only the browser measures.
      *
@@ -40,14 +52,16 @@ public final class KnowledgeBase {
     private final Map<String, String> requirements;
     private final Map<String, OneSource> oneSource;
     private final Map<String, String> sameValue;
+    private final Map<String, AroundChange> aroundChange;
     private final String defectHistory;
 
     private KnowledgeBase(Map<String, String> requirements, Map<String, OneSource> oneSource,
-                          Map<String, String> sameValue, String defectHistory) {
+                          Map<String, String> sameValue, Map<String, AroundChange> aroundChange, String defectHistory) {
         // Keeps the file's order (Map.copyOf would not): the prompt, and so the recording hash, must not vary
         this.requirements = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(requirements));
         this.oneSource = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(oneSource));
         this.sameValue = Map.copyOf(sameValue);
+        this.aroundChange = Map.copyOf(aroundChange);
         this.defectHistory = defectHistory;
     }
 
@@ -79,7 +93,17 @@ public final class KnowledgeBase {
                 }
                 same.put(v.group(1), v.group(2));
             }
-            return new KnowledgeBase(reqs, one, same, Files.readString(folder.resolve("defect-history.md")).strip());
+            Map<String, AroundChange> around = new LinkedHashMap<>();
+            Matcher a = AROUND.matcher(section(reqText, "## Read before and after a change"));
+            while (a.find()) {
+                if (!reqs.containsKey(a.group(1)) || !Readings.FIELDS.contains(a.group(2))
+                        || !Readings.CHANGING_TOOLS.contains(a.group(3))) {
+                    throw new IllegalStateException("requirements.md: " + a.group() + " names no requirement, no value "
+                            + Readings.FIELDS + " or no changing tool " + Readings.CHANGING_TOOLS);
+                }
+                around.put(a.group(1), new AroundChange(a.group(2), a.group(3)));
+            }
+            return new KnowledgeBase(reqs, one, same, around, Files.readString(folder.resolve("defect-history.md")).strip());
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read the knowledge folder " + folder, e);
         }
@@ -120,6 +144,11 @@ public final class KnowledgeBase {
      */
     public Optional<String> sameValue(String id) {
         return Optional.ofNullable(sameValue.get(id));
+    }
+
+    /** The value to read before and after a change before this requirement can be judged, if it is one of those. */
+    public Optional<AroundChange> aroundChange(String id) {
+        return Optional.ofNullable(aroundChange.get(id));
     }
 
     public String defectHistory() {
