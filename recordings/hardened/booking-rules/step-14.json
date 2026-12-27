@@ -2,8 +2,8 @@
   "step" : 14,
   "stableHash" : "b8ee4bd3900c6094",
   "model" : "qwen2.5:14b",
-  "raw" : "{\n  \"action\": \"REPORT_FINDING\",\n  \"reason\": \"The steps show that after booking and cancelling an event, the seat count remains unchanged, indicating R3 is broken.\",\n  \"finding\": {\n    \"title\": \"Cancelling a booking does not return seats to the event\",\n    \"requirement\": \"R3\",\n    \"severity\": \"high\",\n    \"description\": \"After booking 3 seats for event 3 and then cancelling the booking, the seats_left for event 3 did not increase. The API and database both show 3 seats left, which should have been 6.\",\n    \"evidence\": [\"step-3\", \"step-6\", \"step-7\", \"step-8\", \"step-11\", \"step-12\"]\n  }\n}",
-  "inputTokens" : 2546,
-  "outputTokens" : 167,
-  "latencyMs" : 67935
+  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"R2 holds: booking for more seats than left is refused, and seats left never goes below zero.\",\n  \"check\": {\n    \"requirement\": \"R2\",\n    \"description\": \"Booking for more seats than left is refused, and seats left never goes below zero.\",\n    \"evidence\": [\"step-1\", \"step-2\", \"step-3\", \"step-4\", \"step-5\", \"step-6\", \"step-7\", \"step-8\", \"step-9\", \"step-10\", \"step-11\", \"step-13\"]\n  }\n}",
+  "inputTokens" : 2587,
+  "outputTokens" : 144,
+  "latencyMs" : 117982
 }

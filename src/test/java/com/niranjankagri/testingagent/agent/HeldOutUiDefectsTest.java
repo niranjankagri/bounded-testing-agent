@@ -21,7 +21,7 @@ public class HeldOutUiDefectsTest {
     @Test(description = "R4: the events page is right, the event's own page adds 10 %")
     public void eventPageAddsAFee() {
         RunResult r = HeldOutDefectsTest.run("fee", "price-display", Defect.EVENT_PAGE_ADDS_FEE, new ScriptedModel()
-                .then(LIST).then(API).then(open(2)).then(open(3))
+                .then(LIST).then(API).then(open(2)).then(open(3)).then(open(1))
                 .then(HeldOutDefectsTest.finding("R4", "step-2", "step-3"))
                 .then(HeldOutDefectsTest.holds("R6", "step-3", "step-4")));
 
@@ -34,13 +34,33 @@ public class HeldOutUiDefectsTest {
     @Test(description = "R6: the Chamber Concert page is over the limit, the prices are right")
     public void aPageOverTheLimit() {
         RunResult r = HeldOutDefectsTest.run("slow", "price-display", Defect.PAGE_OVER_LIMIT, new ScriptedModel()
-                .then(LIST).then(API).then(open(1)).then(open(3))
-                .then(HeldOutDefectsTest.finding("R6", "step-3", "step-4"))
+                .then(LIST).then(API).then(open(1)).then(open(3)).then(open(2))
+                .then(HeldOutDefectsTest.finding("R6", "step-4"))
                 .then(HeldOutDefectsTest.holds("R4", "step-1", "step-2")));
 
         assertTrue(r.steps().get(3).outcome().contains("OVER the 3 s limit"), r.steps().get(3).outcome());
         assertEquals(r.foundRequirements(), List.of("R6"));
         assertEquals(r.checkedRequirements(), List.of("R4"));
+    }
+
+    @Test(description = "Third set, R4: only the Chamber Concert page shows a wrong price")
+    public void onePageShowsAWrongPrice() {
+        RunResult r = HeldOutDefectsTest.run("third-price", "price-display", Defect.ONE_PAGE_WRONG_PRICE, new ScriptedModel()
+                .then(LIST).then(API).then(open(1)).then(open(3)).then(HeldOutDefectsTest.finding("R4", "step-2", "step-4")));
+
+        assertTrue(r.steps().get(2).outcome().contains("5200 cents"), r.steps().get(2).outcome());
+        assertTrue(r.steps().get(3).outcome().contains("3900 cents"), r.steps().get(3).outcome());
+        assertEquals(r.foundRequirements(), List.of("R4"));
+    }
+
+    @Test(description = "Third set, R6: the Comedy Club page is over the limit, the decoy is not")
+    public void anotherPageIsTooSlow() {
+        RunResult r = HeldOutDefectsTest.run("third-slow", "price-display", Defect.OTHER_PAGE_OVER_LIMIT, new ScriptedModel()
+                .then(open(3)).then(open(2)).then(HeldOutDefectsTest.finding("R6", "step-2")));
+
+        assertTrue(r.steps().get(0).outcome().contains("within the 3 s limit"), r.steps().get(0).outcome());
+        assertTrue(r.steps().get(1).outcome().contains("OVER the 3 s limit"), r.steps().get(1).outcome());
+        assertEquals(r.foundRequirements(), List.of("R6"));
     }
 
     private static Decision open(int event) {

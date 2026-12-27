@@ -27,9 +27,23 @@ while the run's own readings of that value differ.
 ## Within a limit
 
 These requirements set a limit for a measured value. A claim that one of them is broken is turned down while no reading
-is over the limit; a claim that it holds is turned down once a reading is over it.
+is over the limit; a claim that it holds is turned down once a reading is over it. One reading over the limit proves
+that it is broken, so such a claim needs only that step.
 
 - R6: load time in ms at most 3000. The browser measures it each time it opens an event page.
+
+## Tried before it holds
+
+A claim that one of these requirements holds is turned down until the run has tried this. A refused booking counts only
+when no other rule could have refused it, so the seats left must have been read since the last change.
+
+- R2: api_book refused over the seats left. At most 6 seats, or the limit per booking could be the reason.
+- R2: api_book refused over 6 seats. For an event with at least that many left, or the seats left could be the reason.
+- R4: ui_view_events called. The events page shows a price for every event.
+- R4: ui_view_event called for every event. Each event page shows the price again.
+- R5: api_get_booking called. One way to another customer's booking is its id.
+- R5: api_my_bookings called. The other way is the list.
+- R6: ui_view_event called for every event. Every page has to be fast, not most of them.
 
 ## Read before and after a change
 

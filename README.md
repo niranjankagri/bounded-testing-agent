@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 110 unit (guardrails, evidence check, MCP server, app, reference runs) + 9 browser + 6 replayed agent runs |
+| Tests | 128 unit (guardrails, evidence check, MCP server, app, reference runs) + 13 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -42,7 +42,9 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
    requirement holds is also refused when it asks for one value everywhere (R4, the price) and the run's own
    readings differ. A claim about cancelling (R3), broken or holding, is refused until the run has read the seats
    left right before and right after a cancellation. A claim about a limit (R6, 3 seconds) must fit the measurements:
-   "too slow" needs a load time over the limit, "within the limit" none. Once every requirement of the goal is settled, broken or
+   "too slow" needs a load time over the limit, "within the limit" none; one cited measurement over the limit is enough
+   to prove "too slow". A claim that a requirement holds also needs every part of it tried, as listed in
+   `knowledge/requirements.md` ("Tried before it holds"); the refusal names what is missing. Once every requirement of the goal is settled, broken or
    holding, the run ends.
 6. **Limits.** Before every step `Budget` checks steps, tokens and time, and stops a stuck model: the same call
    three times, three refusals in a row, two unreadable answers. A model stuck on the same call gets one chance
@@ -126,12 +128,13 @@ check work before any model is involved.
 `qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. With
 `record=true` it saves each decision as `recordings/<build>/<goal>/step-NN.json`.
 
-The committed recordings (model run 52082928325, 27 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
+The committed recordings (model run 52110210396, 27 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
 model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check, limits) runs for
 real. Each replay must end exactly as the model's run did (`recordings/outcomes.json`: findings, requirements
 shown to hold, stop reason, steps), so a change to a guardrail or the evidence check that would have treated
 the model differently turns CI red. Loosening the "two kinds of tool" rule for every requirement, for example,
-fails one replay, and so does removing the contradiction check or the cancellation check.
+fails one replay, and so does removing the contradiction check; removing the check that every part was tried fails two.
+No replay in these recordings depends on the cancellation check; the unit tests (`ReadAroundChangeTest`) cover it.
 A recording is tied to a hash of the system prompt, goal, tools, knowledge and answer format, so changing any
 of them makes the replay fail loudly instead of replaying answers to a different question.
 
@@ -142,8 +145,8 @@ it on **5 of 6** runs (4 of 6 in the recordings of 26 Dec, 1 of 6 in the recordi
 
 | Goal | Defects build | Hardened build |
 |---|---|---|
-| booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | pass: R5 shown to hold; first claimed with API steps only, refused, then cited the database steps too |
-| booking-rules (R2, R3) | pass: overbooked the event (seats left -5), cancelled, then got stuck repeating one query; **asked to judge, it reported R2 and R3** | R2 shown to hold; then claimed that R3 is broken although it holds, and **was refused**: it had not read the seats before cancelling. That was its last step, so R3 stays open and the gate fails |
+| booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | pass: R5 shown to hold; refused twice first, for API steps only and because the booking list had not been opened |
+| booking-rules (R2, R3) | pass: overbooked the event (seats left -5) and reported R2; cancelled, then got stuck repeating one query; **asked to judge, it reported R3** | **fails**: it claimed R3 with API steps only and R2 without trying more than 6 seats where that many were left. Both were refused, the second on its last step, so R2 and R3 stay open |
 | price-display (R4, R6) | pass: called the prices matching, was refused because it had read €45.00 and 5200 cents, then **reported R4**; R6 shown to hold | pass: R4 and R6 shown to hold |
 
 **Repeated calls (25 Dec).** The agent told the model that a repeated call had returned the "same result"
@@ -261,20 +264,72 @@ R2, the current one is asked and answers that it holds. What the traces show:
   two steps and one measurement was cited. Two runs found a second step to cite; four did not. So here the
   **model saw the defect and the check held it back**.
 
-The agent was not changed after this, because tuning it on these defects would end their use as a test. Three runs per
+Three runs per
 version, most of them nearly the same steps, are too few to compare the two versions closely.
 
 Runs: current 52098139645, 52098142728, 52098146006; previous 52098149486, 52098152639, 52098155921.
 
+### Two weaknesses of the evidence check, fixed
+
+The runs above showed two mistakes in the check itself. It accepted "it holds" although a part of the requirement was
+never tried, and it refused a finding about a page of 3.5 s because one step was cited. Now a claim that a requirement
+holds needs every part tried, and one measurement over the limit proves R6 broken. The prompt is unchanged.
+
+Because the check was changed for the second set of defects, that set is no longer a fair test. A **third set**
+(`--build third`) was written down, with its expected findings, before any run, and both checks ran on it, three runs each:
+
+| | Second set, before | Second set, new check | Third set, old check | Third set, **new check** |
+|---|---|---|---|---|
+| Defects found | 4 of 15 | 6 of 15 | 9 of 15 | **9 of 15** |
+| Broken requirement accepted as holding | 6 | 3 | 3 | **0** |
+| False findings | 0 | 0 | 2 | **1** |
+| Gate | 7 of 18 | 6 of 18 | 10 of 18 | **10 of 18** |
+
+On the four original defects the new check found 12 of 12, with no false finding and a gate of 14 of 18.
+
+| Third set | Build | Old check | New check |
+|---|---|---|---|
+| R2: one seat too many can be booked | new_c | 3 of 3 | 3 of 3 |
+| R4: one event's own page adds 1 euro | new_c | 3 of 3 | 3 of 3 |
+| R5: one booking of another customer can be read | new_c | 0 of 3, "R5 holds" accepted in all 3 | 0 of 3, never accepted as holding |
+| R3: cancelling returns one seat too many | new_d | 0 of 3 | 0 of 3 |
+| R6: another page takes 3.5 s | new_d | 3 of 3 | 3 of 3 |
+
+**What it bought:** fewer wrong "it holds", and the slow page no longer depends on a second step (3 of 3 on the second
+set, 1 of 3 before). **What it did not:** on the third set no more defects are found and no more goals pass.
+
+**One merge rule was broken.** Four rules were fixed before the runs: no false finding, at least 11 of 12 original
+defects, at least as many defects as the old check on the third set, and fewer broken requirements accepted as holding.
+Three are met. The first is not: one run reported that cancelling does not return the seats, after reading them go from
+-1 to 3 when 4 were cancelled, which is right. The change did not cause it: two runs with the old check took the same
+12 steps and had the same report accepted. It was merged with that known, and the gap is listed under Limitations.
+
+What still goes wrong in the traces:
+
+- **R5, second set:** the model opened the booking list, saw other customers' bookings and still claimed that R5 holds.
+  The check asks that the list was called, not that it was read correctly.
+- **R2, second set:** told to try more than 6 seats on an event with enough left, the model did, and the app accepted
+  7 seats. It did not report that, tried again and ran out of writes.
+- **Defect-free build:** booking-rules reaches the step limit in 3 of 3 runs, as it did in all five runs before the change.
+- **The cost: booking-privacy without a defect.** In 5 of 9 runs (hardened, new_b, new_d) it now reaches the step limit:
+  sent to the booking list, the model opens it three times and never repeats its claim. On new_b it passed 3 of 3
+  before and 0 of 3 now, which is why the gate of the second set fell although more defects were found.
+
+Runs: original builds 52110210396 (recorded, chosen before its score was known), 52110214395, 52110217952; second set
+52110221540, 52110233556, 52110245046; third set 52110237350, 52110248981, 52121025916; third set with the old check
+52110229928, 52110241027, 52110252387. Run 52110226111 failed while installing the browser, before the model started;
+52121025916 replaces it.
+
 ## Run it
 
 ```sh
-./mvnw test                      # 114 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 128 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with the four seeded defects; sign in as qa_agent / qa-agent-pass
 ./agent.sh run all --model ollama           # live run with a local Ollama (OLLAMA_URL, AGENT_MODEL)
-./agent.sh run all --build new --model ollama   # the five defects the agent was not tuned on
+./agent.sh run all --build new --model ollama   # the second set of defects
+./agent.sh run all --build third --model ollama # the third set, not used to change the agent
 ./agent.sh approvals target/agent-runs/defects/booking-rules
 ./agent.sh approve target/agent-runs/defects/booking-rules A-1 --by "<your name>"
 ```
@@ -297,15 +352,17 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 ## Limitations
 
 - A local 14b model on a CPU runner; the recorded runs show what *that* model did (5 of 6 through the gate),
-  not what agents can do in general. On five defects it was not tuned on it found 4 of 15 (three runs). The gate states the bar (exact findings, decoy ignored, finished by
+  not what agents can do in general. On a third set of five defects, not used to change it, it found 9 of 15 (three runs). The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for
   R6, from the browser). Whether they mean what the model says is for the person approving the bug report. For R3 it
   asks that the seats were read around the cancellation, but does not compare the numbers: a model that reads 0, then
   3, and still says "not returned" is not stopped.
-- A claim that a requirement holds is accepted without asking whether every part of it was tried: "R2 holds" passed
-  without a test of the limit of 6, "R5 holds" without a look at the booking list. And one measurement over the
-  limit is not enough for an R6 finding, although it proves one.
+- "Every part tried" is about the calls, not their meaning: for R5 the check asks that a booking was read by id and the
+  booking list was opened. It does not ask that the booking belongs to somebody else, nor compare the list.
+- When a booking over a limit was accepted, the refusal of "R2 holds" names that step. An R2 finding after it is not a
+  defect the model noticed by itself.
+- The prompt still asks for two steps for every claim; one measurement over the limit is accepted, not advertised.
 - The issue tracker is a local folder; the approval is a CLI command, not a review UI.
 - Ticket Desk is deliberately small, so a run fits a CPU model's context.
 

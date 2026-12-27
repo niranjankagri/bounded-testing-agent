@@ -9,12 +9,14 @@ import com.niranjankagri.testingagent.tools.ToolSpec;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -37,7 +39,11 @@ import java.util.stream.Collectors;
  *       read right before and right after such a change. A model that books 3 seats, cancels and reads 3 left
  *       cannot tell whether they came back; it guessed "not returned" on a build where they were.</li>
  *   <li>a claim about a limit (R6, 3 seconds) must fit the measurements: "broken" needs a reading over the limit,
- *       "holds" none. A model that wrote down 1528 ms still called it more than 3 seconds.</li>
+ *       "holds" none. A model that wrote down 1528 ms still called it more than 3 seconds. One cited reading over the
+ *       limit proves "broken" on its own: asking for a second step made four of six runs lose a defect they had seen;</li>
+ *   <li>a claim that a requirement <em>holds</em> needs every part of it tried, as listed in the approved knowledge. A
+ *       refused booking counts only when no other rule could have refused it: a model tried 7 seats on a sold-out event
+ *       and took the refusal as proof of the limit of 6.</li>
  * </ol>
  * The fifth rule finds the difference in code, so a defect reported after such a refusal is not one the model
  * noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
@@ -60,7 +66,8 @@ public final class EvidenceCheck {
      * @return why the finding is not supported, or {@code null} when it is
      */
     public String problem(Decision.Finding finding, RunMemory memory) {
-        String problem = problem(finding.requirement(), finding.evidence(), memory);
+        String problem = problem(finding.requirement(), finding.evidence(), memory,
+                citesOverLimit(finding.requirement(), finding.evidence(), memory) ? 1 : MIN_STEPS);
         if (problem == null) {
             problem = notReadAround(finding.requirement(), memory);
         }
@@ -71,14 +78,121 @@ public final class EvidenceCheck {
      * @return why the check is not supported, or {@code null} when it is
      */
     public String problem(Decision.Check check, RunMemory memory) {
-        String problem = problem(check.requirement(), check.evidence(), memory);
+        String problem = problem(check.requirement(), check.evidence(), memory, MIN_STEPS);
         if (problem == null) {
             problem = notReadAround(check.requirement(), memory);
         }
         if (problem == null) {
             problem = overLimit(check.requirement(), memory);
         }
-        return problem != null ? problem : contradiction(check.requirement(), memory);
+        if (problem == null) {
+            problem = contradiction(check.requirement(), memory);
+        }
+        return problem != null ? problem : notTried(check.requirement(), memory);
+    }
+
+    /** What the run has not tried yet before it may say that this requirement holds, or {@code null}. */
+    private String notTried(String requirement, RunMemory memory) {
+        List<String> missing = new ArrayList<>();
+        for (KnowledgeBase.Trial trial : knowledge.trials(requirement)) {
+            String problem = trial.refused() ? bookingNotRefused(trial, memory) : notCalled(trial, memory);
+            if (problem != null) {
+                missing.add(problem);
+            }
+        }
+        return missing.isEmpty() ? null : "not every part of it was tried: " + String.join("; ", missing);
+    }
+
+    private static String notCalled(KnowledgeBase.Trial trial, RunMemory memory) {
+        Set<String> events = new TreeSet<>();
+        Set<String> called = new HashSet<>();
+        boolean any = false;
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            readings(step).forEach(r -> events.add(String.valueOf(r.get("event"))));
+            if (trial.tool().equals(step.decision().tool())) {
+                any = true;
+                called.add(String.valueOf(step.decision().arguments().get("eventId")));
+            }
+        }
+        if (!any) {
+            return "call " + trial.tool() + (trial.everyEvent() ? " for every event" : "");
+        }
+        events.removeAll(called);
+        return trial.everyEvent() && !events.isEmpty()
+                ? "call " + trial.tool() + " for event " + String.join(", ", events) : null;
+    }
+
+    /**
+     * Looks for a booking that only this rule could refuse. The seats left count as known from a reading until the next
+     * change of that event. A booking that should have been refused and was not is named, whatever came after it.
+     */
+    private String bookingNotRefused(KnowledgeBase.Trial trial, RunMemory memory) {
+        Integer perBooking = trial.overSeats() != null ? trial.overSeats() : perBookingLimit();
+        Map<String, Long> left = new HashMap<>();
+        boolean refused = false;
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            if (trial.tool().equals(step.decision().tool())
+                    && step.decision().arguments().get("seats") instanceof Number asked
+                    && left.get(String.valueOf(step.decision().arguments().get("eventId"))) instanceof Long seatsLeft) {
+                long seats = asked.longValue();
+                boolean onlyThisRule = trial.overSeats() != null
+                        ? seats > trial.overSeats() && seats <= seatsLeft
+                        : seats > seatsLeft && (perBooking == null || seats <= perBooking);
+                if (onlyThisRule && step.result().refusedByApp()) {
+                    refused = true;
+                } else if (onlyThisRule && step.result().data().get(Readings.CHANGED) != null) {
+                    return "your own steps contradict it: " + step.id() + " booked " + seats + " seats of event "
+                            + step.decision().arguments().get("eventId") + " with " + seatsLeft + " left";
+                }
+            }
+            Object changed = step.result().data().get(Readings.CHANGED);
+            if (changed != null) {
+                left.remove(String.valueOf(changed));
+            }
+            readings(step).stream().filter(r -> Readings.SEATS.equals(r.get("field"))).forEach(r ->
+                    left.put(String.valueOf(r.get("event")), Long.parseLong(String.valueOf(r.get("value")))));
+        }
+        if (refused) {
+            return null;
+        }
+        return trial.overSeats() != null
+                ? "call api_book with more than " + trial.overSeats() + " seats for an event that has at least that many left"
+                : "read the seats left of an event, then call api_book with more than that"
+                + (perBooking == null ? "" : ", but at most " + perBooking);
+    }
+
+    /** The limit per booking the approved knowledge gives for a goal requirement, or {@code null}. */
+    private Integer perBookingLimit() {
+        return goalRequirements.stream().flatMap(r -> knowledge.trials(r).stream())
+                .map(KnowledgeBase.Trial::overSeats).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private static List<Map<?, ?>> readings(RunMemory.Step step) {
+        List<Map<?, ?>> found = new ArrayList<>();
+        if (step.result().data().get(Readings.KEY) instanceof List<?> readings) {
+            readings.forEach(r -> {
+                if (r instanceof Map<?, ?> m) {
+                    found.add(m);
+                }
+            });
+        }
+        return found;
+    }
+
+    /** Whether one of the cited steps itself measured a value over the limit of this requirement. */
+    private boolean citesOverLimit(String requirement, List<String> evidence, RunMemory memory) {
+        KnowledgeBase.Limit limit = requirement == null ? null : knowledge.limit(requirement).orElse(null);
+        return limit != null && memory.steps().stream()
+                .filter(s -> evidence.contains(s.id()) && s.result() != null && s.result().executed())
+                .flatMap(s -> readings(s).stream())
+                .anyMatch(r -> limit.field().equals(r.get("field"))
+                        && Long.parseLong(String.valueOf(r.get("value"))) > limit.max());
     }
 
     /**
@@ -222,7 +336,7 @@ public final class EvidenceCheck {
         return found;
     }
 
-    private String problem(String requirement, List<String> evidence, RunMemory memory) {
+    private String problem(String requirement, List<String> evidence, RunMemory memory, int minSteps) {
         if (requirement == null || !knowledge.hasRequirement(requirement)) {
             return "names no known requirement (" + requirement + ")";
         }
@@ -236,7 +350,7 @@ public final class EvidenceCheck {
             return requirement + " was already reported as holding";
         }
         List<String> cited = evidence.stream().distinct().toList();
-        if (cited.size() < MIN_STEPS) {
+        if (cited.size() < minSteps) {
             return "cites " + cited.size() + " step(s); at least " + MIN_STEPS + " are needed";
         }
         Set<ToolSpec.Family> families = EnumSet.noneOf(ToolSpec.Family.class);

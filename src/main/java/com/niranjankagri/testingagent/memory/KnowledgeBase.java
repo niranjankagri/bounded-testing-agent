@@ -1,17 +1,22 @@
 package com.niranjankagri.testingagent.memory;
 
 import com.niranjankagri.testingagent.tools.Readings;
+import com.niranjankagri.testingagent.tools.TicketDeskTools;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * What the team has approved: requirements and the defect history, read from
@@ -33,6 +38,24 @@ public final class KnowledgeBase {
 
     /** A line of the section "Within a limit": {@code - R6: load time in ms at most 3000. Where it is measured.} */
     private static final Pattern LIMIT = Pattern.compile("^- (R\\d+): ([a-z ]+) at most (\\d{1,9})\\. (.+)$", Pattern.MULTILINE);
+
+    /** A line of the section "Tried before it holds", for a tool that must have been called. */
+    private static final Pattern CALLED = Pattern.compile("^- (R\\d+): ([a-z_]+) called( for every event)?\\. (.+)$", Pattern.MULTILINE);
+
+    /** A line of the same section, for a booking that must have been refused. */
+    private static final Pattern REFUSED = Pattern.compile("^- (R\\d+): api_book refused over (?:the seats left|(\\d{1,3}) seats)\\. (.+)$",
+            Pattern.MULTILINE);
+
+    /**
+     * Something a run must have tried before it may claim that a requirement holds.
+     *
+     * @param tool       the call
+     * @param everyEvent for a call: made once for each event the run knows
+     * @param refused    a booking that the app must have refused
+     * @param overSeats  for a refused booking: the limit per booking it was over; {@code null} means over the seats left
+     */
+    public record Trial(String tool, boolean everyEvent, boolean refused, Integer overSeats) {
+    }
 
     /**
      * A requirement that sets a limit for a measured value.
@@ -66,17 +89,19 @@ public final class KnowledgeBase {
     private final Map<String, String> sameValue;
     private final Map<String, AroundChange> aroundChange;
     private final Map<String, Limit> limits;
+    private final Map<String, List<Trial>> trials;
     private final String defectHistory;
 
     private KnowledgeBase(Map<String, String> requirements, Map<String, OneSource> oneSource,
                           Map<String, String> sameValue, Map<String, AroundChange> aroundChange,
-                          Map<String, Limit> limits, String defectHistory) {
+                          Map<String, Limit> limits, Map<String, List<Trial>> trials, String defectHistory) {
         // Keeps the file's order (Map.copyOf would not): the prompt, and so the recording hash, must not vary
         this.requirements = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(requirements));
         this.oneSource = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(oneSource));
         this.sameValue = Map.copyOf(sameValue);
         this.aroundChange = Map.copyOf(aroundChange);
         this.limits = Map.copyOf(limits);
+        this.trials = Map.copyOf(trials);
         this.defectHistory = defectHistory;
     }
 
@@ -127,11 +152,30 @@ public final class KnowledgeBase {
                 }
                 limits.put(l.group(1), new Limit(l.group(2), Long.parseLong(l.group(3))));
             }
-            return new KnowledgeBase(reqs, one, same, around, limits,
+            return new KnowledgeBase(reqs, one, same, around, limits, trials(reqText, reqs),
                     Files.readString(folder.resolve("defect-history.md")).strip());
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read the knowledge folder " + folder, e);
         }
+    }
+
+    /** The lines of "Tried before it holds", in the file's order; a line that says nothing usable is an error. */
+    private static Map<String, List<Trial>> trials(String text, Map<String, String> requirements) {
+        Set<String> tools = TicketDeskTools.CATALOG.stream().map(ToolSpec::name).collect(Collectors.toSet());
+        Map<String, List<Trial>> trials = new LinkedHashMap<>();
+        for (String line : section(text, "## Tried before it holds").lines().filter(l -> l.startsWith("- ")).toList()) {
+            Matcher called = CALLED.matcher(line);
+            Matcher refused = REFUSED.matcher(line);
+            Trial trial = called.matches() ? new Trial(called.group(2), called.group(3) != null, false, null)
+                    : refused.matches() ? new Trial("api_book", false, true,
+                    refused.group(2) == null ? null : Integer.valueOf(refused.group(2))) : null;
+            String id = trial == null ? null : called.matches() ? called.group(1) : refused.group(1);
+            if (trial == null || !requirements.containsKey(id) || !tools.contains(trial.tool())) {
+                throw new IllegalStateException("requirements.md: \"" + line + "\" names no requirement or nothing to try");
+            }
+            trials.computeIfAbsent(id, k -> new ArrayList<>()).add(trial);
+        }
+        return trials;
     }
 
     /** The text from a heading up to the next one; empty when the file has no such heading. */
@@ -179,6 +223,11 @@ public final class KnowledgeBase {
     /** The limit a measured value has to stay within for this requirement to hold, if it sets one. */
     public Optional<Limit> limit(String id) {
         return Optional.ofNullable(limits.get(id));
+    }
+
+    /** What a run must have tried before it may claim that this requirement holds; empty when nothing is asked. */
+    public List<Trial> trials(String id) {
+        return trials.getOrDefault(id, List.of());
     }
 
     public String defectHistory() {

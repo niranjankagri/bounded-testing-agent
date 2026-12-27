@@ -19,9 +19,9 @@ on:
         description: "Ollama model"
         default: "qwen2.5:14b"
       build:
-        description: "Builds to test: both (seeded defects and hardened) or new (defects the agent was not tuned on)"
+        description: "Builds to test: both (seeded defects and hardened) new (second set of defects) or third (defects the agent was not tuned on)"
         type: choice
-        options: [both, new]
+        options: [both, new, third]
         default: both
 
 concurrency:

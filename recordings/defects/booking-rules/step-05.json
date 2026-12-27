@@ -3,7 +3,7 @@
   "stableHash" : "b8ee4bd3900c6094",
   "model" : "qwen2.5:14b",
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if booking more seats than available is refused.\", \"tool\": \"api_book\", \"arguments\": {\"eventId\": 3, \"seats\": 4}}",
-  "inputTokens" : 1849,
+  "inputTokens" : 1865,
   "outputTokens" : 45,
-  "latencyMs" : 16476
+  "latencyMs" : 35157
 }

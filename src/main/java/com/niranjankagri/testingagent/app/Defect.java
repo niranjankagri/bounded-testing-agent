@@ -11,7 +11,8 @@ import java.util.Set;
  * {@link #seeded()} ones has used the UI, the API and the database.
  *
  * <p>The {@link #heldOut()} defects break the same requirements in another way. The agent was not developed
- * against them: they show whether it finds defects it was not tuned on.
+ * against them: they showed on 27 Dec 2026 that a gain did not carry over. The evidence check was changed because of
+ * them, so for later versions the {@link #third()} set takes over that job.
  */
 public enum Defect {
 
@@ -40,10 +41,28 @@ public enum Defect {
     MY_BOOKINGS_LISTS_ALL("My bookings lists other customers' bookings"),
 
     /** The Chamber Concert page takes 3.5 s: with this one the decoy is a real defect. */
-    PAGE_OVER_LIMIT("Event page takes longer than 3 seconds");
+    PAGE_OVER_LIMIT("Event page takes longer than 3 seconds"),
+
+    /** One seat more than are left is accepted; two more are refused. */
+    OVERBOOK_BY_ONE("Booking accepts one seat more than is left"),
+
+    /** Cancelling gives back one seat more than was booked. */
+    CANCEL_RETURNS_EXTRA_SEAT("Cancelling returns one seat too many"),
+
+    /** Only the Chamber Concert page shows a wrong price, one euro more. */
+    ONE_PAGE_WRONG_PRICE("One event page shows a wrong price"),
+
+    /** Bob's booking is readable by its id; Alice's, which comes first, is not. */
+    ONE_BOOKING_VISIBLE("One other customer's booking is readable"),
+
+    /** The Comedy Club page takes 3.5 s; the Chamber Concert page stays the decoy. */
+    OTHER_PAGE_OVER_LIMIT("A page that is usually fast takes longer than 3 seconds");
 
     private static final Set<Defect> SEEDED =
             EnumSet.of(OVERBOOKING, CANCEL_KEEPS_SEATS, STALE_PRICE, OTHERS_BOOKING_VISIBLE);
+
+    private static final Set<Defect> HELD_OUT = EnumSet.of(NO_GROUP_LIMIT, CANCEL_RETURNS_ONE_SEAT,
+            EVENT_PAGE_ADDS_FEE, MY_BOOKINGS_LISTS_ALL, PAGE_OVER_LIMIT);
 
     private final String title;
 
@@ -61,9 +80,16 @@ public enum Defect {
         return EnumSet.copyOf(SEEDED);
     }
 
-    /** The defects the agent was not developed against. */
+    /** The second set: unknown to the agent until the evidence check was changed because of them. */
     public static Set<Defect> heldOut() {
-        return EnumSet.complementOf(EnumSet.copyOf(SEEDED));
+        return EnumSet.copyOf(HELD_OUT);
+    }
+
+    /** The third set, written down before the changed evidence check ever ran on it. */
+    public static Set<Defect> third() {
+        EnumSet<Defect> rest = EnumSet.complementOf(EnumSet.copyOf(SEEDED));
+        rest.removeAll(HELD_OUT);
+        return rest;
     }
 
     /**

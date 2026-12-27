@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNull;
 
 /**
@@ -128,7 +129,7 @@ public class ReadAroundChangeTest {
         change("api_book", 3);
 
         assertNull(broken("R2"));
-        assertNull(holds("R2"));
+        assertFalse(holds("R2").contains("api_cancel"), holds("R2"));
     }
 
     @Test(description = "The recorded false finding, through the real loop, app and tools on the hardened build")
