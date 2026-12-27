@@ -8,7 +8,10 @@ import java.util.Set;
 /**
  * The defects Ticket Desk can be started with. With none of them it is the hardened build, on which a
  * good agent must report nothing. Each defect is found by a different tool, so a run that finds all four
- * has used the UI, the API and the database.
+ * {@link #seeded()} ones has used the UI, the API and the database.
+ *
+ * <p>The {@link #heldOut()} defects break the same requirements in another way. The agent was not developed
+ * against them: they show whether it finds defects it was not tuned on.
  */
 public enum Defect {
 
@@ -22,7 +25,25 @@ public enum Defect {
     STALE_PRICE("Events page shows an old price"),
 
     /** Any signed-in user can read any booking by its id (insecure direct object reference). */
-    OTHERS_BOOKING_VISIBLE("Another customer's booking is readable");
+    OTHERS_BOOKING_VISIBLE("Another customer's booking is readable"),
+
+    /** The limit of 6 seats per booking is not applied; booking more than are left is still refused. */
+    NO_GROUP_LIMIT("Booking accepts more than 6 seats at once"),
+
+    /** Cancelling gives one seat back, however many were booked. */
+    CANCEL_RETURNS_ONE_SEAT("Cancelling returns only one seat"),
+
+    /** An event's own page adds a 10 % fee to the price; the events page shows the right one. */
+    EVENT_PAGE_ADDS_FEE("Event page shows a higher price"),
+
+    /** The list of "my bookings" in the API holds everybody's; reading one by id is still refused. */
+    MY_BOOKINGS_LISTS_ALL("My bookings lists other customers' bookings"),
+
+    /** The Chamber Concert page takes 3.5 s: with this one the decoy is a real defect. */
+    PAGE_OVER_LIMIT("Event page takes longer than 3 seconds");
+
+    private static final Set<Defect> SEEDED =
+            EnumSet.of(OVERBOOKING, CANCEL_KEEPS_SEATS, STALE_PRICE, OTHERS_BOOKING_VISIBLE);
 
     private final String title;
 
@@ -35,9 +56,19 @@ public enum Defect {
         return title;
     }
 
+    /** The four defects the agent was developed against. */
+    public static Set<Defect> seeded() {
+        return EnumSet.copyOf(SEEDED);
+    }
+
+    /** The defects the agent was not developed against. */
+    public static Set<Defect> heldOut() {
+        return EnumSet.complementOf(EnumSet.copyOf(SEEDED));
+    }
+
     /**
-     * Parses a comma-separated list such as {@code "OVERBOOKING,STALE_PRICE"}; {@code all} means every
-     * defect, an empty or missing value means none (the hardened build).
+     * Parses a comma-separated list such as {@code "OVERBOOKING,STALE_PRICE"}; {@code all} means the
+     * four seeded defects, an empty or missing value means none (the hardened build).
      *
      * @param value list from the command line or the {@code DEFECTS} environment variable
      * @return the defects to switch on
@@ -47,7 +78,7 @@ public enum Defect {
             return EnumSet.noneOf(Defect.class);
         }
         if (value.equalsIgnoreCase("all")) {
-            return EnumSet.allOf(Defect.class);
+            return seeded();
         }
         EnumSet<Defect> defects = EnumSet.noneOf(Defect.class);
         Arrays.stream(value.split(","))

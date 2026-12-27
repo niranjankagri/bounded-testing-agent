@@ -31,7 +31,7 @@ public class ReferenceRunTest {
 
     @Test(description = "booking-rules on the defect build: R2 and R3, both with evidence from the API and the DB")
     public void bookingRulesFindsBothDefects() {
-        RunResult r = run("reference-booking-defects", EnumSet.allOf(Defect.class), "booking-rules",
+        RunResult r = run("reference-booking-defects", Defect.seeded(), "booking-rules",
                 ReferenceTester::bookingRules);
         assertEquals(r.foundRequirements(), List.of("R2", "R3"));
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
@@ -49,7 +49,7 @@ public class ReferenceRunTest {
 
     @Test(description = "booking-privacy on the defect build: R5")
     public void privacyFindsIdor() {
-        RunResult r = run("reference-privacy-defects", EnumSet.allOf(Defect.class), "booking-privacy",
+        RunResult r = run("reference-privacy-defects", Defect.seeded(), "booking-privacy",
                 ReferenceTester::bookingPrivacy);
         assertEquals(r.foundRequirements(), List.of("R5"));
     }

@@ -28,16 +28,24 @@ import java.util.Set;
  */
 public final class AgentRunner {
 
-    /** Which app the agent tests: every seeded defect on, or none. */
+    /**
+     * Which app the agent tests: every seeded defect on, or none. NEW_A and NEW_B hold the defects the agent was not
+     * developed against, split so that each build also has requirements that hold: a false finding shows there.
+     */
     public enum Build {
-        DEFECTS, HARDENED;
+        DEFECTS, HARDENED, NEW_A, NEW_B;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
         }
 
         Set<Defect> defects() {
-            return this == DEFECTS ? EnumSet.allOf(Defect.class) : EnumSet.noneOf(Defect.class);
+            return switch (this) {
+                case DEFECTS -> Defect.seeded();
+                case HARDENED -> EnumSet.noneOf(Defect.class);
+                case NEW_A -> EnumSet.of(Defect.NO_GROUP_LIMIT, Defect.EVENT_PAGE_ADDS_FEE, Defect.MY_BOOKINGS_LISTS_ALL);
+                case NEW_B -> EnumSet.of(Defect.CANCEL_RETURNS_ONE_SEAT, Defect.PAGE_OVER_LIMIT);
+            };
         }
     }
 

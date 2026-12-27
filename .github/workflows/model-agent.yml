@@ -18,6 +18,11 @@ on:
       model:
         description: "Ollama model"
         default: "qwen2.5:14b"
+      build:
+        description: "Builds to test: both (seeded defects and hardened) or new (defects the agent was not tuned on)"
+        type: choice
+        options: [both, new]
+        default: both
 
 concurrency:
   group: model-agent-${{ github.ref }}
@@ -28,6 +33,7 @@ permissions:
 
 env:
   AGENT_MODEL: ${{ inputs.model || 'qwen2.5:14b' }}
+  AGENT_BUILD: ${{ inputs.build || 'both' }}
   OLLAMA_URL: http://localhost:11434
 
 jobs:
@@ -55,7 +61,7 @@ jobs:
           echo " $AGENT_MODEL"
       - name: Every goal on both builds (quality gate per run)
         timeout-minutes: 130
-        run: ./agent.sh run all --build both --model ${{ inputs.record && 'record' || 'ollama' }}
+        run: ./agent.sh run all --build "$AGENT_BUILD" --model ${{ inputs.record && 'record' || 'ollama' }}
       - name: Scorecard in the job summary
         if: ${{ !cancelled() }}
         run: cat target/agent-runs/scorecard.md >> "$GITHUB_STEP_SUMMARY" || echo "No scorecard (an earlier step failed)" >> "$GITHUB_STEP_SUMMARY"

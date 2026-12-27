@@ -33,7 +33,7 @@ public class ReferenceUiRunTest {
 
     @Test(description = "price-display on the defect build: R4 only, with a screenshot")
     public void findsStalePrice() throws Exception {
-        RunResult r = run("reference-price-defects", EnumSet.allOf(Defect.class));
+        RunResult r = run("reference-price-defects", Defect.seeded());
         assertEquals(r.foundRequirements(), List.of("R4"));
         assertEquals(r.checkedRequirements(), List.of("R6"));
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
@@ -51,7 +51,7 @@ public class ReferenceUiRunTest {
                 .then(holds)
                 .then(Decision.finish("done"));
         RunResult r;
-        try (AgentFixture fixture = new AgentFixture("contradiction-price", EnumSet.allOf(Defect.class))) {
+        try (AgentFixture fixture = new AgentFixture("contradiction-price", Defect.seeded())) {
             r = fixture.run(AgentFixture.goal("price-display"), model);
         }
         assertEquals(r.checkedRequirements(), List.of());

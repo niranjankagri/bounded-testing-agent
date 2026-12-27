@@ -5,6 +5,7 @@
         <classes>
             <class name="com.niranjankagri.testingagent.app.TicketDeskUiTest"/>
             <class name="com.niranjankagri.testingagent.agent.ReferenceUiRunTest"/>
+            <class name="com.niranjankagri.testingagent.agent.HeldOutUiDefectsTest"/>
         </classes>
     </test>
 </suite>
