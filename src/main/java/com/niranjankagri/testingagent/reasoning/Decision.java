@@ -101,6 +101,36 @@ public record Decision(Action action, String reason, String tool, Map<String, Ob
                     "message", ordered("type", "string")),
             "required", List.of("action", "reason"));
 
+    /**
+     * The answer format of a judgement step: one requirement, broken, holding or impossible to tell. There is no tool
+     * call in it, so a model that keeps observing has to say what its observations mean.
+     */
+    public static Map<String, Object> judgementSchema(String requirement) {
+        Map<String, Object> evidence = ordered("type", "array", "items", ordered("type", "string"));
+        Map<String, Object> only = ordered("type", "string", "enum", List.of(requirement));
+        return ordered(
+                "type", "object",
+                "properties", ordered(
+                        // The reason first here: the model compares its observations before it picks a side
+                        "reason", ordered("type", "string"),
+                        "action", ordered("type", "string", "enum", List.of(Action.REPORT_FINDING.name(),
+                                Action.REPORT_CHECKED.name(), Action.ASK_CLARIFICATION.name())),
+                        "finding", ordered("type", "object", "properties", ordered(
+                                "title", ordered("type", "string"),
+                                "requirement", only,
+                                "severity", ordered("type", "string", "enum", List.of("low", "medium", "high")),
+                                "description", ordered("type", "string"),
+                                "evidence", evidence),
+                                "required", List.of("title", "requirement", "severity", "description", "evidence")),
+                        "check", ordered("type", "object", "properties", ordered(
+                                "requirement", only,
+                                "description", ordered("type", "string"),
+                                "evidence", evidence),
+                                "required", List.of("requirement", "description", "evidence")),
+                        "message", ordered("type", "string")),
+                "required", List.of("reason", "action"));
+    }
+
     /** An unmodifiable map that keeps the order of its key/value pairs. */
     private static Map<String, Object> ordered(Object... keysAndValues) {
         Map<String, Object> map = new LinkedHashMap<>();

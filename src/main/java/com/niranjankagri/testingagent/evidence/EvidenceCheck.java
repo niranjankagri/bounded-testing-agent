@@ -7,6 +7,7 @@ import com.niranjankagri.testingagent.tools.Readings;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -70,6 +71,26 @@ public final class EvidenceCheck {
             problem = notReadAround(check.requirement(), memory);
         }
         return problem != null ? problem : contradiction(check.requirement(), memory);
+    }
+
+    /**
+     * The executed steps that could prove a claim about this requirement, by kind of tool: two kinds, or two steps of
+     * the one kind that can observe it. Empty when the run does not have them yet, also when a requirement about a
+     * change lacks a reading around it. It says that a claim can be judged, never which way.
+     */
+    public Map<ToolSpec.Family, List<String>> citable(String requirement, RunMemory memory) {
+        Map<ToolSpec.Family, List<String>> byFamily = new EnumMap<>(ToolSpec.Family.class);
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() != null && step.result().executed() && step.family() != null) {
+                byFamily.computeIfAbsent(step.family(), f -> new ArrayList<>()).add(step.id());
+            }
+        }
+        var one = knowledge.oneSource(requirement);
+        one.ifPresent(source -> byFamily.keySet().retainAll(Set.of(source.family())));
+        boolean enough = one.isPresent()
+                ? byFamily.values().stream().anyMatch(ids -> ids.size() >= MIN_STEPS)
+                : byFamily.size() >= 2;
+        return enough && notReadAround(requirement, memory) == null ? byFamily : Map.of();
     }
 
     /**

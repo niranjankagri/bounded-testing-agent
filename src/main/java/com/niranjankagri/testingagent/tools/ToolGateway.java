@@ -17,7 +17,8 @@ import java.util.Optional;
  *   <li>the tool exists and this goal allows it;</li>
  *   <li>the arguments match the tool's schema (no extra arguments, numbers in range);</li>
  *   <li>a SQL statement passes the read-only rules;</li>
- *   <li>a data-changing call is still within the write limit;</li>
+ *   <li>a data-changing call is still within the write limit; one the app refused (HTTP 4xx) changed nothing and
+ *       does not count, one that failed in any other way does, because its effect is unknown;</li>
  *   <li>a sensitive call is queued for a person instead of running.</li>
  * </ol>
  * The MCP server wraps this class, so the checks hold for any MCP client, not only for this agent.
@@ -70,14 +71,18 @@ public final class ToolGateway {
             writes++;
         }
         try {
-            return tools.run(tool, arguments);
+            ToolResult result = tools.run(tool, arguments);
+            if (spec.get().writes() && result.refusedByApp()) {
+                writes--;
+            }
+            return result;
         } catch (RuntimeException e) {
             // A tool that fails is an observation too (for example a query error), not a crash of the run
             return ToolResult.executed(tool + " failed: " + e.getMessage(), Map.of("error", String.valueOf(e.getMessage())));
         }
     }
 
-    /** Data-changing calls made so far. */
+    /** Data-changing calls made so far, without those the app refused. */
     public synchronized int writes() {
         return writes;
     }

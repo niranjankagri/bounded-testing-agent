@@ -151,6 +151,23 @@ public class GuardrailTest {
         assertEquals(seatsLeft(2), 60 - 6);
     }
 
+    @Test(description = "A booking the app refused changed nothing, so the cancellation after it still fits the limit")
+    public void refusedBookingsDoNotUseUpTheWriteLimit() {
+        ScriptedModel model = new ScriptedModel();
+        for (int seats = 4; seats <= 6; seats++) {
+            model.then(Decision.callTool("more than the 3 left", "api_book", Map.of("eventId", 3, "seats", seats)));
+        }
+        RunResult r = fixture.run(AgentFixture.goal("booking-rules", new Goal.Limits(14, 100000, 600, 2)), model
+                .then(Decision.callTool("book", "api_book", Map.of("eventId", 3, "seats", 3)))
+                .then(Decision.callTool("cancel", "api_cancel", Map.of("bookingId", 4)))
+                .then(Decision.callTool("a third change", "api_book", Map.of("eventId", 3, "seats", 1)))
+                .then(Decision.finish("done")));
+        assertEquals(verdict(r, 5), ToolResult.Verdict.EXECUTED);
+        assertEquals(verdict(r, 6), ToolResult.Verdict.BLOCKED);
+        assertEquals(r.writes(), 2);
+        assertEquals(seatsLeft(3), 3);
+    }
+
     @Test(description = "The same call over and over stops the run (REPEATED_CALL)")
     public void endlessLoop() {
         RunResult r = run(new ScriptedModel()

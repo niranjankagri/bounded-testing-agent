@@ -36,4 +36,10 @@ public record ToolResult(Verdict verdict, String summary, Map<String, Object> da
     public boolean executed() {
         return verdict == Verdict.EXECUTED;
     }
+
+    /** True when the call ran and the app turned it down (HTTP 4xx), such as a booking for more seats than are left. */
+    public boolean refusedByApp() {
+        return executed() && data.get("status") instanceof Number status
+                && status.intValue() >= 400 && status.intValue() < 500;
+    }
 }
