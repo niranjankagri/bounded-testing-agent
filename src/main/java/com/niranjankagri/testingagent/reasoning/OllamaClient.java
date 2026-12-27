@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * A real local model through Ollama's chat API. The answer format is forced with Ollama's structured
- * output ({@code format} = {@link Decision#SCHEMA}); temperature 0 and a fixed seed keep it as repeatable
+ * output ({@code format} = {@link Prompt#format()}); temperature 0 and a fixed seed keep it as repeatable
  * as a local model gets, which is still not fully repeatable: that is why CI replays recordings.
  */
 public final class OllamaClient implements ModelClient {
@@ -36,7 +36,7 @@ public final class OllamaClient implements ModelClient {
         Map<String, Object> body = Map.of(
                 "model", model,
                 "stream", false,
-                "format", Decision.SCHEMA,
+                "format", prompt.format(),
                 "options", Map.of("temperature", 0, "seed", 42, "num_ctx", 12288),
                 "messages", List.of(
                         Map.of("role", "system", "content", prompt.system()),

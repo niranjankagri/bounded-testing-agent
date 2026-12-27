@@ -21,10 +21,12 @@
             <class name="com.niranjankagri.testingagent.evidence.EvidenceCheckTest"/>
             <class name="com.niranjankagri.testingagent.evidence.ContradictionTest"/>
             <class name="com.niranjankagri.testingagent.evidence.ReadAroundChangeTest"/>
+            <class name="com.niranjankagri.testingagent.evidence.LimitTest"/>
             <class name="com.niranjankagri.testingagent.agent.DecisionSchemaTest"/>
             <class name="com.niranjankagri.testingagent.agent.RecordedClientTest"/>
             <class name="com.niranjankagri.testingagent.agent.ReferenceRunTest"/>
             <class name="com.niranjankagri.testingagent.agent.RunnerOverMcpTest"/>
+            <class name="com.niranjankagri.testingagent.agent.JudgementStepTest"/>
         </classes>
     </test>
 </suite>

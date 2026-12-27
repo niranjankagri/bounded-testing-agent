@@ -33,6 +33,18 @@ public final class ContextBuilder {
     /** Longest tool summary the model sees; the full result stays in the trace. */
     static final int MAX_SUMMARY = 700;
 
+    /** The question of a judgement step: requirement id, its text, the steps that can be cited. */
+    private static final String JUDGEMENT = """
+            No tool call this time. Decide about this one requirement from the steps above:
+            %1$s: %2$s
+            In "reason", first write the values you read, with their step ids, in the order of the steps, and what
+            should have happened to them according to %1$s. Then choose:
+            - REPORT_FINDING if what you observed breaks %1$s
+            - REPORT_CHECKED if what you observed shows that %1$s holds
+            - ASK_CLARIFICATION if the steps do not show either; say in "message" what is missing
+            Steps you can cite, at least one of each kind: %3$s
+            Give your decision as JSON.""";
+
     /** Sorted keys: a second guarantee, next to the ordered schemas, that the prompt text is the same in every JVM. */
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(tools.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
@@ -74,7 +86,8 @@ public final class ContextBuilder {
         this.stablePart = s.toString();
         // The answer format is part of what the model is given: a recording made for another format is stale too
         this.stableHash = sha256(systemPrompt + "\n" + stablePart + "\n"
-                + new JsonMapper().writeValueAsString(Decision.SCHEMA)).substring(0, 16);
+                + new JsonMapper().writeValueAsString(Decision.SCHEMA) + "\n" + JUDGEMENT + "\n"
+                + new JsonMapper().writeValueAsString(Decision.judgementSchema("R", Map.of("KIND", List.of("step"))))).substring(0, 16);
     }
 
     public String systemPrompt() {
@@ -88,6 +101,24 @@ public final class ContextBuilder {
 
     /** The user message for the next step. */
     public String userMessage(RunMemory memory, int stepsLeft) {
+        return soFar(memory, stepsLeft).append("\nSteps left: ").append(stepsLeft)
+                .append(". Give your next decision as JSON.").toString();
+    }
+
+    /**
+     * The user message of a judgement step: the same run so far, then one question about one requirement. It names the
+     * steps that can be cited, not what they say or which answer is right.
+     */
+    public String judgementMessage(RunMemory memory, int stepsLeft, String requirement,
+                                   Map<ToolSpec.Family, List<String>> citable) {
+        return soFar(memory, stepsLeft).append("\n# Judge ").append(requirement).append(" now\n")
+                .append(JUDGEMENT.formatted(requirement, knowledge.requirements().get(requirement),
+                        citable.entrySet().stream().map(e -> e.getKey() + " " + String.join(", ", e.getValue()))
+                                .collect(Collectors.joining("; "))))
+                .toString();
+    }
+
+    private StringBuilder soFar(RunMemory memory, int stepsLeft) {
         StringBuilder s = new StringBuilder(stablePart);
         s.append("\n# What you have done so far\n");
         if (memory.steps().isEmpty()) {
@@ -149,8 +180,7 @@ public final class ContextBuilder {
         if (lastRepeatOf != null || !memory.rejected().isEmpty() || stepsLeft * 2 <= maxSteps) {
             appendCitableSteps(s, open, steps);
         }
-        s.append("\nSteps left: ").append(stepsLeft).append(". Give your next decision as JSON.");
-        return s.toString();
+        return s;
     }
 
     /**

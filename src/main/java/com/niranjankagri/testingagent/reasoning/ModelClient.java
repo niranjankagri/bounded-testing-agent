@@ -1,5 +1,7 @@
 package com.niranjankagri.testingagent.reasoning;
 
+import java.util.Map;
+
 /**
  * The model behind the agent: one prompt in, one {@link Decision} out, with what it cost.
  * {@link OllamaClient} asks a real local model, {@link RecordedClient} replays a recorded run (CI, no
@@ -15,9 +17,13 @@ public interface ModelClient {
      * @param system      system prompt
      * @param user        the context for this step
      * @param stableHash  hash of the parts that must not change between recording and replay (system
-     *                    prompt, goal, tools, knowledge, answer format); a replay with a different hash fails
+     *                    prompt, goal, tools, knowledge, answer formats); a replay with a different hash fails
+     * @param format      JSON schema the answer must follow
      */
-    record Prompt(String runKey, int step, String system, String user, String stableHash) {
+    record Prompt(String runKey, int step, String system, String user, String stableHash, Map<String, Object> format) {
+        public Prompt(String runKey, int step, String system, String user, String stableHash) {
+            this(runKey, step, system, user, stableHash, Decision.SCHEMA);
+        }
     }
 
     /**

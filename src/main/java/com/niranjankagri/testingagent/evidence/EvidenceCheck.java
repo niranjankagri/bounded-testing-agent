@@ -7,6 +7,7 @@ import com.niranjankagri.testingagent.tools.Readings;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,6 +36,8 @@ import java.util.stream.Collectors;
  *   <li>a claim about what a change does (R3, cancelling gives seats back), broken or holding, needs the value
  *       read right before and right after such a change. A model that books 3 seats, cancels and reads 3 left
  *       cannot tell whether they came back; it guessed "not returned" on a build where they were.</li>
+ *   <li>a claim about a limit (R6, 3 seconds) must fit the measurements: "broken" needs a reading over the limit,
+ *       "holds" none. A model that wrote down 1528 ms still called it more than 3 seconds.</li>
  * </ol>
  * The fifth rule finds the difference in code, so a defect reported after such a refusal is not one the model
  * noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
@@ -58,7 +61,10 @@ public final class EvidenceCheck {
      */
     public String problem(Decision.Finding finding, RunMemory memory) {
         String problem = problem(finding.requirement(), finding.evidence(), memory);
-        return problem != null ? problem : notReadAround(finding.requirement(), memory);
+        if (problem == null) {
+            problem = notReadAround(finding.requirement(), memory);
+        }
+        return problem != null ? problem : withinLimit(finding.requirement(), memory);
     }
 
     /**
@@ -69,7 +75,30 @@ public final class EvidenceCheck {
         if (problem == null) {
             problem = notReadAround(check.requirement(), memory);
         }
+        if (problem == null) {
+            problem = overLimit(check.requirement(), memory);
+        }
         return problem != null ? problem : contradiction(check.requirement(), memory);
+    }
+
+    /**
+     * The executed steps that could prove a claim about this requirement, by kind of tool: two kinds, or two steps of
+     * the one kind that can observe it. Empty when the run does not have them yet, also when a requirement about a
+     * change lacks a reading around it. It says that a claim can be judged, never which way.
+     */
+    public Map<ToolSpec.Family, List<String>> citable(String requirement, RunMemory memory) {
+        Map<ToolSpec.Family, List<String>> byFamily = new EnumMap<>(ToolSpec.Family.class);
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() != null && step.result().executed() && step.family() != null) {
+                byFamily.computeIfAbsent(step.family(), f -> new ArrayList<>()).add(step.id());
+            }
+        }
+        var one = knowledge.oneSource(requirement);
+        one.ifPresent(source -> byFamily.keySet().retainAll(Set.of(source.family())));
+        boolean enough = one.isPresent()
+                ? byFamily.values().stream().anyMatch(ids -> ids.size() >= MIN_STEPS)
+                : byFamily.size() >= 2;
+        return enough && notReadAround(requirement, memory) == null ? byFamily : Map.of();
     }
 
     /**
@@ -151,6 +180,46 @@ public final class EvidenceCheck {
             }
         });
         return differing.isEmpty() ? null : "your own readings contradict it: " + String.join("; ", differing);
+    }
+
+    /** Why "the limit is broken" is not proved: no reading of the run is over it. {@code null} when one is. */
+    private String withinLimit(String requirement, RunMemory memory) {
+        KnowledgeBase.Limit limit = knowledge.limit(requirement).orElse(null);
+        if (limit == null) {
+            return null;
+        }
+        List<String> measured = measured(limit, memory, false);
+        if (!measured(limit, memory, true).isEmpty()) {
+            return null;
+        }
+        return measured.isEmpty()
+                ? "no " + limit.field() + " was read in this run"
+                : "no reading is over the limit of " + limit.max() + ": " + limit.field() + " " + String.join(", ", measured);
+    }
+
+    /** Why "the limit holds" is wrong: a reading of the run is over it, cited or not. {@code null} when none is. */
+    private String overLimit(String requirement, RunMemory memory) {
+        KnowledgeBase.Limit limit = knowledge.limit(requirement).orElse(null);
+        List<String> over = limit == null ? List.of() : measured(limit, memory, true);
+        return over.isEmpty() ? null : "your own readings contradict it: " + limit.field() + " over the limit of "
+                + limit.max() + ": " + String.join(", ", over);
+    }
+
+    private static List<String> measured(KnowledgeBase.Limit limit, RunMemory memory, boolean onlyOver) {
+        List<String> found = new ArrayList<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()
+                    || !(step.result().data().get(Readings.KEY) instanceof List<?> readings)) {
+                continue;
+            }
+            for (Object item : readings) {
+                if (item instanceof Map<?, ?> r && limit.field().equals(r.get("field"))
+                        && (!onlyOver || Long.parseLong(String.valueOf(r.get("value"))) > limit.max())) {
+                    found.add(r.get("value") + " (" + step.id() + ")");
+                }
+            }
+        }
+        return found;
     }
 
     private String problem(String requirement, List<String> evidence, RunMemory memory) {

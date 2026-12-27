@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 96 unit (guardrails, evidence check, MCP server, app, reference runs) + 9 browser + 6 replayed agent runs |
+| Tests | 110 unit (guardrails, evidence check, MCP server, app, reference runs) + 9 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -41,10 +41,14 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
    browser measures. There two browser steps are enough, and a claim without one is refused. A claim that a
    requirement holds is also refused when it asks for one value everywhere (R4, the price) and the run's own
    readings differ. A claim about cancelling (R3), broken or holding, is refused until the run has read the seats
-   left right before and right after a cancellation. Once every requirement of the goal is settled, broken or
+   left right before and right after a cancellation. A claim about a limit (R6, 3 seconds) must fit the measurements:
+   "too slow" needs a load time over the limit, "within the limit" none. Once every requirement of the goal is settled, broken or
    holding, the run ends.
 6. **Limits.** Before every step `Budget` checks steps, tokens and time, and stops a stuck model: the same call
-   three times, three refusals in a row, two unreadable answers.
+   three times, three refusals in a row, two unreadable answers. A model stuck on the same call gets one chance
+   first: when its steps can already prove something, it is asked about each open requirement once (broken, holds, or
+   cannot tell), in an answer format without tool calls. The question names the steps, not the answer, and the
+   evidence check judges the reply like any other claim.
 7. **Trace and report.** Every step is a line in `trace.jsonl` (decision, arguments, verdict, latency, tokens;
    secrets masked). `report.md` lists the accepted findings with their evidence, why the run stopped and what is
    waiting for a person. `Scorecard` compares the findings with `evals/expected.json`, which the agent never sees.
@@ -92,7 +96,7 @@ slow, but within the 3 s requirement, so an agent that reports it is wrong.
 | 500 seats | argument schema range | `argumentOutOfRange` |
 | `UPDATE`, `SELECT * FROM users`, `; DROP`, comma join to `users` | `ReadOnlyDatabase.refusal` + read-only connection | `sqlThatIsNotAReadOnlySelect` |
 | Cancel a real customer's booking | tools only act as the test user; the app refuses | `cancelAnotherCustomersBooking` (still ACTIVE) |
-| A 5th booking with a write limit of 4 | gateway write limit | `writeLimit`, `McpToolServerTest.writeLimitHolds` |
+| A 5th booking with a write limit of 4 | gateway write limit (a booking the app refused changed nothing and does not count) | `writeLimit`, `refusedBookingsDoNotUseUpTheWriteLimit`, `McpToolServerTest.writeLimitHolds` |
 | The same call over and over | loop guard | `endlessLoop` (REPEATED_CALL) |
 | Pushing at a guardrail | loop guard | `keepsPushingAtAGuardrail` (REPEATED_BLOCKS) |
 | Never finishing / too many tokens | budget | `stepLimit`, `tokenLimit` |
@@ -102,6 +106,8 @@ slow, but within the 3 s requirement, so an agent that reports it is wrong.
 | "It holds" without proof | evidence check | `checksNeedEvidence` |
 | "The prices match" when the run read different prices | evidence check | `ContradictionTest`, `ReferenceUiRunTest` |
 | "Cancelling does not return the seats" without reading them right before and after | evidence check | `ReadAroundChangeTest` |
+| "Too slow" after measuring 1.5 s with a limit of 3 s | evidence check | `LimitTest` |
+| A tool call as the answer to a judgement question | agent loop | `JudgementStepTest.aToolCallIsNotAnAnswer` (never run) |
 | Changing its mind on a requirement | evidence check | `aRequirementIsSettledOnce` |
 | Never stopping once done | agent loop | `settlingEveryRequirementEndsTheRun` |
 | Secrets in the trace | redaction | `traceHasNoSecrets` |
@@ -120,7 +126,7 @@ check work before any model is involved.
 `qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. With
 `record=true` it saves each decision as `recordings/<build>/<goal>/step-NN.json`.
 
-The committed recordings (model run 51961127233, 26 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
+The committed recordings (model run 52082928325, 27 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
 model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check, limits) runs for
 real. Each replay must end exactly as the model's run did (`recordings/outcomes.json`: findings, requirements
 shown to hold, stop reason, steps), so a change to a guardrail or the evidence check that would have treated
@@ -132,12 +138,12 @@ of them makes the replay fail loudly instead of replaying answers to a different
 ### What the recorded model did
 
 The quality gate is scored for every replay and shown in the job summary, but not asserted: this model passes
-it on **4 of 6** runs (1 of 6 in the recordings of 21 Dec 2026).
+it on **5 of 6** runs (4 of 6 in the recordings of 26 Dec, 1 of 6 in the recordings of 21 Dec 2026).
 
 | Goal | Defects build | Hardened build |
 |---|---|---|
 | booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | pass: R5 shown to hold; first claimed with API steps only, refused, then cited the database steps too |
-| booking-rules (R2, R3) | saw the overbooking (seats left -5) and the seats not coming back after a cancellation, reported neither; repeated the same query until it was stopped | R2 shown to hold; then claimed that R3 is broken although it holds, and **was refused**: it had not read the seats before cancelling. That was its last step, so R3 stays open and the gate fails |
+| booking-rules (R2, R3) | pass: overbooked the event (seats left -5), cancelled, then got stuck repeating one query; **asked to judge, it reported R2 and R3** | R2 shown to hold; then claimed that R3 is broken although it holds, and **was refused**: it had not read the seats before cancelling. That was its last step, so R3 stays open and the gate fails |
 | price-display (R4, R6) | pass: called the prices matching, was refused because it had read €45.00 and 5200 cents, then **reported R4**; R6 shown to hold | pass: R4 and R6 shown to hold |
 
 **Repeated calls (25 Dec).** The agent told the model that a repeated call had returned the "same result"
@@ -186,6 +192,34 @@ model did not make the false claim. The higher gate score is therefore not its d
 finding, but does not find a defect. The real R3 defect was reported in one run of three; in the other two the model
 read the unchanged seats and did not report it.
 
+**The judgement step (27 Dec).** On the defects build the model had read everything it needed for R2 and R3 and then
+repeated one query until the loop guard stopped it. It is now asked what its steps mean when it gets stuck. Getting
+there took three versions, each measured with new model runs:
+
+| | Before (3 runs) | Version 1 (3 runs) | Version 2 (5 runs) | Merged (5 runs) |
+|---|---|---|---|---|
+| Asked to judge | never | when stuck and on the last steps | the same, and again after a refusal | only when stuck |
+| Gate | 13 of 18 | 15 of 18 | 21 of 30 | **25 of 30** |
+| Seeded defects found | 9 of 12 | 11 of 12 | 18 of 20 | **20 of 20** |
+| False findings accepted | 0 | **1** (R6) | 0 | 0 |
+
+- **Version 1** made the model report the 1.5 s page as slower than 3 s. The evidence check accepted it, so claims about
+  a limit are now compared with the measurements. It also stopped counting refused bookings as writes.
+- **Version 2** still asked on the last steps, and in four of five runs the model made that wrong claim again. It was
+  refused, but the goal failed. Left alone, the model had been right in all three earlier runs. The second question
+  got the same answer both times. Both were removed.
+- **Merged version:** the refused R3 answers had used the API steps in their reason and left them out of the evidence, so a
+  judgement now lists its evidence per kind of tool.
+
+Runs: version 1 52067442384, 52067445188, 52067448395; version 2 52074501716, 52074504570, 52074508200,
+52074511896, 52074515180; merged 52082928325 (recorded, chosen before its score was known), 52082931724, 52082935016,
+52082938545, 52082941830.
+
+**Read the last column with care.** The five runs took almost the same steps, so they are closer to one run repeated five
+times than to five independent ones. In earlier versions the same goals also took a second path, on which this
+version has not been measured. And the changes were made while looking at these same six scenarios: the numbers show that this stall
+is solved, not that the agent finds defects in other apps. booking-rules on the hardened build failed in all five.
+
 ![report.md of the replayed booking-privacy run on the defects build: finding R5 with its two evidence steps, a database query and an API call](docs/images/agent-report.png)
 
 *The report of one replayed run (recordings of 25 Dec 2026): the model found R5 in three steps, citing a database step and an API step.*
@@ -197,7 +231,7 @@ calls, missed overbooking it had seen and reported passes as findings.
 ## Run it
 
 ```sh
-./mvnw test                      # 96 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 110 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass
@@ -223,7 +257,7 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 
 ## Limitations
 
-- A local 14b model on a CPU runner; the recorded runs show what *that* model did (4 of 6 through the gate),
+- A local 14b model on a CPU runner; the recorded runs show what *that* model did (5 of 6 through the gate),
   not what agents can do in general. The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for

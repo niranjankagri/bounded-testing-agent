@@ -31,6 +31,18 @@ public final class KnowledgeBase {
     /** A line of the section "Read before and after a change": {@code - R3: seats left around api_cancel. Why.} */
     private static final Pattern AROUND = Pattern.compile("^- (R\\d+): ([a-z ]+) around ([a-z_]+)\\. (.+)$", Pattern.MULTILINE);
 
+    /** A line of the section "Within a limit": {@code - R6: load time in ms at most 3000. Where it is measured.} */
+    private static final Pattern LIMIT = Pattern.compile("^- (R\\d+): ([a-z ]+) at most (\\d{1,9})\\. (.+)$", Pattern.MULTILINE);
+
+    /**
+     * A requirement that sets a limit for a measured value.
+     *
+     * @param field the value, one of {@link Readings#FIELDS}
+     * @param max   the highest value that still meets the requirement
+     */
+    public record Limit(String field, long max) {
+    }
+
     /**
      * A requirement about what a change does to a value: a claim needs the value read right before and after it.
      *
@@ -53,15 +65,18 @@ public final class KnowledgeBase {
     private final Map<String, OneSource> oneSource;
     private final Map<String, String> sameValue;
     private final Map<String, AroundChange> aroundChange;
+    private final Map<String, Limit> limits;
     private final String defectHistory;
 
     private KnowledgeBase(Map<String, String> requirements, Map<String, OneSource> oneSource,
-                          Map<String, String> sameValue, Map<String, AroundChange> aroundChange, String defectHistory) {
+                          Map<String, String> sameValue, Map<String, AroundChange> aroundChange,
+                          Map<String, Limit> limits, String defectHistory) {
         // Keeps the file's order (Map.copyOf would not): the prompt, and so the recording hash, must not vary
         this.requirements = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(requirements));
         this.oneSource = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(oneSource));
         this.sameValue = Map.copyOf(sameValue);
         this.aroundChange = Map.copyOf(aroundChange);
+        this.limits = Map.copyOf(limits);
         this.defectHistory = defectHistory;
     }
 
@@ -103,7 +118,17 @@ public final class KnowledgeBase {
                 }
                 around.put(a.group(1), new AroundChange(a.group(2), a.group(3)));
             }
-            return new KnowledgeBase(reqs, one, same, around, Files.readString(folder.resolve("defect-history.md")).strip());
+            Map<String, Limit> limits = new LinkedHashMap<>();
+            Matcher l = LIMIT.matcher(section(reqText, "## Within a limit"));
+            while (l.find()) {
+                if (!reqs.containsKey(l.group(1)) || !Readings.FIELDS.contains(l.group(2))) {
+                    throw new IllegalStateException("requirements.md: " + l.group() + " names no requirement or no value "
+                            + "the tools report " + Readings.FIELDS);
+                }
+                limits.put(l.group(1), new Limit(l.group(2), Long.parseLong(l.group(3))));
+            }
+            return new KnowledgeBase(reqs, one, same, around, limits,
+                    Files.readString(folder.resolve("defect-history.md")).strip());
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read the knowledge folder " + folder, e);
         }
@@ -149,6 +174,11 @@ public final class KnowledgeBase {
     /** The value to read before and after a change before this requirement can be judged, if it is one of those. */
     public Optional<AroundChange> aroundChange(String id) {
         return Optional.ofNullable(aroundChange.get(id));
+    }
+
+    /** The limit a measured value has to stay within for this requirement to hold, if it sets one. */
+    public Optional<Limit> limit(String id) {
+        return Optional.ofNullable(limits.get(id));
     }
 
     public String defectHistory() {

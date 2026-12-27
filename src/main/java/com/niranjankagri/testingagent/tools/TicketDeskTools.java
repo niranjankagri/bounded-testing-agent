@@ -163,11 +163,13 @@ public final class TicketDeskTools {
 
     private ToolResult viewEvent(long id) {
         UiInspector.EventView view = ui.event(id, "event-" + id + "-" + (++screenshots));
+        List<Map<String, Object>> readings = new ArrayList<>(shown(id, view.price(), view.seatsLeft()));
+        readings.add(Readings.of(id, Readings.LOAD_TIME, view.loadMillis()));
         String speed = view.loadMillis() <= 3000 ? "within the 3 s limit" : "OVER the 3 s limit";
         return ToolResult.executed("Event page " + id + " (" + view.name() + ") shows price " + withCents(view.price())
                         + ", seats left " + view.seatsLeft() + "; loaded in " + view.loadMillis() + " ms (" + speed + ")",
                 Map.of("eventId", id, "name", view.name(), "price", view.price(), "seatsLeft", view.seatsLeft(),
-                        "loadMillis", view.loadMillis(), Readings.KEY, shown(id, view.price(), view.seatsLeft())),
+                        "loadMillis", view.loadMillis(), Readings.KEY, readings),
                 List.of(view.screenshot().toString()));
     }
 
