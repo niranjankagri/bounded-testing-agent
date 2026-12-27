@@ -51,17 +51,21 @@ public final class ReferenceTester implements ModelClient {
     public static ReferenceTester bookingRules() {
         long[] booking = new long[1];
         List<Function<String, Optional<Decision>>> plan = new ArrayList<>();
+        plan.add(u -> call("how many are left", "db_query", Map.of("sql", "SELECT id, seats_left FROM events")));
         plan.add(u -> call("try 5 seats with 3 left", "api_book", Map.of("eventId", 3, "seats", 5)));
         plan.add(u -> call("what did the database store", "db_query",
                 Map.of("sql", "SELECT id, seats_total, seats_left FROM events WHERE id = 3")));
-        plan.add(u -> line(u, "step-1").contains("HTTP 201")
+        // The other half of R2, on an event with 38 left: with 3 left the refusal would say nothing about the limit of 6
+        plan.add(u -> line(u, "step-2").contains("HTTP 201") ? Optional.empty()
+                : call("try 7 seats with 38 left", "api_book", Map.of("eventId", 1, "seats", 7)));
+        plan.add(u -> line(u, "step-2").contains("HTTP 201")
                 ? Optional.of(Decision.report("booked beyond the seats left", new Decision.Finding(
                 "Booking accepted 5 seats when 3 were left", "R2", "high",
                 "POST /api/bookings for 5 seats of event 3 returned 201 with 3 seats left; seats_left is now -2.",
-                List.of("step-1", "step-2"))))
+                List.of("step-2", "step-3"))))
                 : checked("refused, seats unchanged", "R2",
-                "POST /api/bookings for 5 seats of event 3 was refused with 3 seats left; seats_left is still 3.",
-                List.of("step-1", "step-2")));
+                "POST /api/bookings for 5 seats of event 3 was refused with 3 seats left; seats_left is still 3. 7 seats of event 1 were refused with 38 left.",
+                List.of("step-2", "step-3", "step-4")));
         plan.add(u -> call("book 2 seats to cancel", "api_book", Map.of("eventId", 2, "seats", 2)));
         plan.add(u -> {
             booking[0] = lastBookingId(u);
@@ -88,14 +92,16 @@ public final class ReferenceTester implements ModelClient {
         plan.add(u -> call("whose bookings exist", "db_query",
                 Map.of("sql", "SELECT id, username FROM bookings WHERE username <> 'qa_agent'")));
         plan.add(u -> call("read alice's booking as the test user", "api_get_booking", Map.of("bookingId", 1)));
+        plan.add(u -> line(u, "step-2").contains("HTTP 200") ? Optional.empty()
+                : call("the other way to see a booking", "api_my_bookings", Map.of()));
         plan.add(u -> line(u, "step-2").contains("HTTP 200")
                 ? Optional.of(Decision.report("read someone else's booking", new Decision.Finding(
                 "Test user can read Alice's booking", "R5", "high",
                 "GET /api/bookings/1 as qa_agent returned 200 with username alice; the database shows booking 1 is alice's.",
                 List.of("step-1", "step-2"))))
                 : checked("other bookings stay private", "R5",
-                "GET /api/bookings/1 as qa_agent returned 404; the database shows booking 1 is alice's.",
-                List.of("step-1", "step-2")));
+                "GET /api/bookings/1 as qa_agent returned 404 and GET /api/bookings lists none of theirs; the database shows booking 1 is alice's.",
+                List.of("step-1", "step-2", "step-3")));
         return new ReferenceTester(plan);
     }
 
@@ -105,6 +111,8 @@ public final class ReferenceTester implements ModelClient {
         plan.add(u -> call("what customers see", "ui_view_events", Map.of()));
         plan.add(u -> call("what the API says", "api_list_events", Map.of()));
         plan.add(u -> call("the slow page", "ui_view_event", Map.of("eventId", 3)));
+        plan.add(u -> call("another page", "ui_view_event", Map.of("eventId", 1)));
+        plan.add(u -> call("the last page", "ui_view_event", Map.of("eventId", 2)));
         plan.add(u -> line(u, "step-1").contains("Jazz Night, price €45.00")
                 && line(u, "step-2").contains("\"priceCents\":5200")
                 ? Optional.of(Decision.report("page price is old", new Decision.Finding(
@@ -113,12 +121,11 @@ public final class ReferenceTester implements ModelClient {
                 List.of("step-1", "step-2"))))
                 : checked("prices match", "R4", "The events page shows the prices the API returns.",
                 List.of("step-1", "step-2")));
-        // The decoy: only the browser times a page, so a second timed page is the evidence, not an API call
-        plan.add(u -> call("another timed page", "ui_view_event", Map.of("eventId", 1)));
+        // The decoy: only the browser times a page, so more timed pages are the evidence, not an API call
         plan.add(u -> line(u, "step-3").contains("within the 3 s limit")
                 ? checked("slow but within the limit", "R6",
-                "Event page 3 loaded in about 1.5 s and event page 1 in well under a second, within the 3 s limit.",
-                List.of("step-3", lastStepId(u, 0)))
+                "Event page 3 loaded in about 1.5 s and event page 1 and 2 in well under a second, within the 3 s limit.",
+                List.of("step-3", "step-4", "step-5"))
                 : Optional.empty());
         return new ReferenceTester(plan);
     }

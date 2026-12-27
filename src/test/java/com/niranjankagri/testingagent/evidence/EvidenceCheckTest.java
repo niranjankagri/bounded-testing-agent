@@ -71,11 +71,12 @@ public class EvidenceCheckTest {
     public void otherRequirementsStillNeedTwoSources() {
         String why = problem("R4", "step-1", "step-2");
         assertTrue(why.contains("one source"), why);
+        step(ToolSpec.Family.UI, "ui_view_events");
         assertNull(problem("R4", "step-1", "step-3"));
     }
 
-    @Test(description = "Two steps are still the minimum, also for a one-source requirement")
-    public void oneStepIsNeverEnough() {
+    @Test(description = "Two steps are still the minimum to say that a one-source requirement holds")
+    public void oneStepIsNeverEnoughToHold() {
         assertTrue(problem("R6", "step-1").contains("cites 1 step(s)"));
     }
 }

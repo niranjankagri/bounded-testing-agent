@@ -28,6 +28,8 @@
             <class name="com.niranjankagri.testingagent.agent.RunnerOverMcpTest"/>
             <class name="com.niranjankagri.testingagent.agent.JudgementStepTest"/>
             <class name="com.niranjankagri.testingagent.agent.HeldOutDefectsTest"/>
+            <class name="com.niranjankagri.testingagent.agent.ThirdSetTest"/>
+            <class name="com.niranjankagri.testingagent.evidence.TriedBeforeHoldsTest"/>
         </classes>
     </test>
 </suite>

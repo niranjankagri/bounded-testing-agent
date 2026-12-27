@@ -35,7 +35,7 @@ public class LimitTest {
         loaded(3, 1528);
         loaded(1, 27);
 
-        assertEquals(broken(), "no reading is over the limit of 3000: load time in ms 1528 (step-1), 27 (step-2)");
+        assertEquals(broken("step-1", "step-2"), "no reading is over the limit of 3000: load time in ms 1528 (step-1), 27 (step-2)");
         assertNull(holds());
     }
 
@@ -43,20 +43,39 @@ public class LimitTest {
     public void theLimitItselfIsAllowed() {
         loaded(1, 3000);
         loaded(3, 3000);
-        assertEquals(broken(), "no reading is over the limit of 3000: load time in ms 3000 (step-1), 3000 (step-2)");
+        assertEquals(broken("step-1", "step-2"), "no reading is over the limit of 3000: load time in ms 3000 (step-1), 3000 (step-2)");
         assertNull(holds());
 
         loaded(3, 3001);
-        assertNull(broken());
+        assertNull(broken("step-1", "step-2"));
         assertEquals(holds(), "your own readings contradict it: load time in ms over the limit of 3000: 3001 (step-3)");
     }
 
     @Test(description = "Browser steps that measured nothing prove no slow page")
     public void withoutAMeasurementNothingIsTooSlow() {
-        step(Readings.of(1, Readings.PRICE, 5200));
-        step(Readings.of(1, Readings.PRICE, 5200));
+        step(1, Readings.of(1, Readings.PRICE, 5200));
+        step(1, Readings.of(1, Readings.PRICE, 5200));
 
-        assertEquals(broken(), "no load time in ms was read in this run");
+        assertEquals(broken("step-1", "step-2"), "no load time in ms was read in this run");
+    }
+
+    @Test(description = "One measurement over the limit proves it: all six model runs of 27 Dec cited one and were refused")
+    public void oneReadingOverTheLimitIsEnough() {
+        loaded(3, 3526);
+        loaded(1, 34);
+
+        assertNull(broken("step-1"));
+        assertEquals(broken("step-2"), "cites 1 step(s); at least 2 are needed", "the page within the limit proves nothing");
+        assertEquals(broken(), "cites 0 step(s); at least 2 are needed");
+    }
+
+    @Test(description = "One step stays too few when it is within the limit, and for saying that the limit holds")
+    public void oneReadingWithinTheLimitIsNot() {
+        loaded(3, 3000);
+
+        assertEquals(broken("step-1"), "cites 1 step(s); at least 2 are needed");
+        assertEquals(check.problem(new Decision.Check("R6", "fast", List.of("step-1")), memory),
+                "cites 1 step(s); at least 2 are needed");
     }
 
     @Test(description = "A requirement without a limit is judged as before")
@@ -68,8 +87,8 @@ public class LimitTest {
         assertNull(check.problem(new Decision.Finding("Old price", "R4", "high", "seen", List.of("step-1", "step-2")), memory));
     }
 
-    private String broken() {
-        return check.problem(new Decision.Finding("Too slow", "R6", "high", "seen", List.of("step-1", "step-2")), memory);
+    private String broken(String... steps) {
+        return check.problem(new Decision.Finding("Too slow", "R6", "high", "seen", List.of(steps)), memory);
     }
 
     private String holds() {
@@ -77,12 +96,12 @@ public class LimitTest {
     }
 
     private void loaded(int event, int millis) {
-        step(Readings.of(event, Readings.LOAD_TIME, millis));
+        step(event, Readings.of(event, Readings.LOAD_TIME, millis));
     }
 
-    private void step(Map<String, Object> reading) {
+    private void step(int event, Map<String, Object> reading) {
         int n = memory.nextNumber();
-        memory.add(new RunMemory.Step("step-" + n, n, Decision.callTool("read", "ui_view_event", Map.of()),
+        memory.add(new RunMemory.Step("step-" + n, n, Decision.callTool("read", "ui_view_event", Map.of("eventId", event)),
                 ToolResult.executed("read", Map.of(Readings.KEY, List.of(reading))), ToolSpec.Family.UI, "read"));
     }
 }

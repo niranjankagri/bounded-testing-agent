@@ -324,37 +324,41 @@ public class GuardrailTest {
     @Test(description = "A requirement is settled once: no finding after it holds, no second 'holds', no 'holds' after a finding")
     public void aRequirementIsSettledOnce() {
         RunResult r = run(new ScriptedModel()
-                .then(Decision.callTool("api", "api_get_event", Map.of("eventId", 3)))
+                .then(Decision.callTool("api", "api_list_events", Map.of()))
                 .then(Decision.callTool("db", "db_query", Map.of("sql", "SELECT seats_left FROM events WHERE id = 3")))
-                .then(Decision.checked("holds", check("R2", List.of("step-1", "step-2"))))
+                .then(Decision.callTool("4 with 3 left", "api_book", Map.of("eventId", 3, "seats", 4)))
+                .then(Decision.callTool("7 with 60 left", "api_book", Map.of("eventId", 2, "seats", 7)))
+                .then(Decision.checked("holds", check("R2", List.of("step-2", "step-3"))))
                 .then(Decision.report("broken after all", finding("R2", List.of("step-1", "step-2"))))
                 .then(Decision.checked("holds again", check("R2", List.of("step-1", "step-2"))))
                 .then(Decision.finish("done")));
         assertEquals(r.checkedRequirements(), List.of("R2"));
         assertEquals(r.foundRequirements(), List.of());
-        assertContains(r.steps().get(3).outcome(), "R2 was already reported as holding");
-        assertContains(r.steps().get(4).outcome(), "R2 was already reported as holding");
+        assertContains(r.steps().get(5).outcome(), "R2 was already reported as holding");
+        assertContains(r.steps().get(6).outcome(), "R2 was already reported as holding");
     }
 
     @Test(description = "The run ends by itself once every requirement of the goal is settled")
     public void settlingEveryRequirementEndsTheRun() {
         ScriptedModel model = new ScriptedModel()
-                .then(Decision.callTool("api", "api_get_event", Map.of("eventId", 3)))
+                .then(Decision.callTool("api", "api_list_events", Map.of()))
                 .then(Decision.callTool("db", "db_query", Map.of("sql", "SELECT seats_left FROM events WHERE id = 3")))
-                .then(Decision.checked("holds", check("R2", List.of("step-1", "step-2"))))
+                .then(Decision.callTool("4 with 3 left", "api_book", Map.of("eventId", 3, "seats", 4)))
+                .then(Decision.callTool("7 with 60 left", "api_book", Map.of("eventId", 2, "seats", 7)))
+                .then(Decision.checked("holds", check("R2", List.of("step-2", "step-3"))))
                 .then(Decision.callTool("book", "api_book", Map.of("eventId", 2, "seats", 1)))
                 .then(Decision.callTool("booked", "api_get_event", Map.of("eventId", 2)))
                 .then(Decision.callTool("cancel", "api_cancel", Map.of("bookingId", 4)))
                 .then(Decision.callTool("back", "db_query", Map.of("sql", "SELECT seats_left FROM events WHERE id = 2")))
-                .then(Decision.checked("holds", check("R3", List.of("step-5", "step-7"))))
+                .then(Decision.checked("holds", check("R3", List.of("step-7", "step-9"))))
                 // Never reached: the loop stops after R3
                 .then(Decision.callTool("more", "api_list_events", Map.of()));
         RunResult r = run(model);
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
-        assertEquals(r.steps().size(), 8);
-        assertEquals(model.prompts().size(), 8);
+        assertEquals(r.steps().size(), 10);
+        assertEquals(model.prompts().size(), 10);
         assertContains(r.summary(), "R2 holds, R3 holds");
-        assertContains(model.prompts().get(3).user(), "Still to settle (broken or holding): R3.");
+        assertContains(model.prompts().get(5).user(), "Still to settle (broken or holding): R3.");
     }
 
     private static Decision.Check check(String requirement, List<String> evidence) {

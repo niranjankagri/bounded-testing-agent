@@ -29,11 +29,11 @@ import java.util.Set;
 public final class AgentRunner {
 
     /**
-     * Which app the agent tests: every seeded defect on, or none. NEW_A and NEW_B hold the defects the agent was not
-     * developed against, split so that each build also has requirements that hold: a false finding shows there.
+     * Which app the agent tests: every seeded defect on, or none. NEW_A and NEW_B hold the second set of defects,
+     * NEW_C and NEW_D the third ({@link Defect}), each split so that each build also has requirements that hold: a false finding shows there.
      */
     public enum Build {
-        DEFECTS, HARDENED, NEW_A, NEW_B;
+        DEFECTS, HARDENED, NEW_A, NEW_B, NEW_C, NEW_D;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
@@ -45,6 +45,8 @@ public final class AgentRunner {
                 case HARDENED -> EnumSet.noneOf(Defect.class);
                 case NEW_A -> EnumSet.of(Defect.NO_GROUP_LIMIT, Defect.EVENT_PAGE_ADDS_FEE, Defect.MY_BOOKINGS_LISTS_ALL);
                 case NEW_B -> EnumSet.of(Defect.CANCEL_RETURNS_ONE_SEAT, Defect.PAGE_OVER_LIMIT);
+                case NEW_C -> EnumSet.of(Defect.OVERBOOK_BY_ONE, Defect.ONE_PAGE_WRONG_PRICE, Defect.ONE_BOOKING_VISIBLE);
+                case NEW_D -> EnumSet.of(Defect.CANCEL_RETURNS_EXTRA_SEAT, Defect.OTHER_PAGE_OVER_LIMIT);
             };
         }
     }

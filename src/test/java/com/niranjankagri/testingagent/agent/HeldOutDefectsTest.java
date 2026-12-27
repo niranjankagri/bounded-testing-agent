@@ -42,7 +42,7 @@ public class HeldOutDefectsTest {
                 .then(book(3, 3)).then(seats(3))
                 .then(Decision.callTool("cancel", "api_cancel", Map.of("bookingId", 4))).then(seats(3))
                 .then(finding("R3", "step-2", "step-3", "step-4"))
-                .then(book(3, 4)).then(holds("R2", "step-6", "step-4")));
+                .then(book(3, 4)).then(seats(2)).then(book(2, 7)).then(holds("R2", "step-6", "step-4")));
 
         assertTrue(r.steps().get(3).outcome().contains("\"seats_left\":1"), r.steps().get(3).outcome());
         assertEquals(r.foundRequirements(), List.of("R3"));
@@ -66,6 +66,8 @@ public class HeldOutDefectsTest {
     public void theTwoGroupsDoNotMix() {
         assertEquals(Defect.seeded().size(), 4);
         assertEquals(Defect.heldOut().size(), 5);
+        assertEquals(Defect.third().size(), 5);
+        assertTrue(Defect.third().stream().noneMatch(d -> Defect.seeded().contains(d) || Defect.heldOut().contains(d)));
         assertEquals(Defect.parse("all"), Defect.seeded());
         assertTrue(Defect.heldOut().stream().noneMatch(Defect.seeded()::contains));
     }

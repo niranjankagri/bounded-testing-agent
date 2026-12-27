@@ -54,6 +54,7 @@ public class ContradictionTest {
     public void agreeingReadingsAreAccepted() {
         read("ui_view_events", ToolSpec.Family.UI, 1, 5200);
         read("api_list_events", ToolSpec.Family.API, 1, 5200);
+        read("ui_view_event", ToolSpec.Family.UI, 1, 5200);
         read("ui_view_event", ToolSpec.Family.UI, 2, 2500);
 
         assertNull(holds("R4", "step-1", "step-2"));
@@ -64,6 +65,7 @@ public class ContradictionTest {
         read("ui_view_events", ToolSpec.Family.UI, 1, 4500);
         read("api_list_events", ToolSpec.Family.API, 1, 5200);
         read("ui_view_events", ToolSpec.Family.UI, 1, 5200);
+        read("ui_view_event", ToolSpec.Family.UI, 1, 5200);
 
         assertNull(holds("R4", "step-2", "step-3"));
     }
@@ -91,7 +93,8 @@ public class ContradictionTest {
 
     private void read(String tool, ToolSpec.Family family, int event, int cents) {
         int n = memory.nextNumber();
-        memory.add(new RunMemory.Step("step-" + n, n, Decision.callTool("read", tool, Map.of()),
+        memory.add(new RunMemory.Step("step-" + n, n, Decision.callTool("read", tool,
+                tool.equals("ui_view_event") ? Map.of("eventId", event) : Map.of()),
                 ToolResult.executed("read", Map.of(Readings.KEY, List.of(Readings.of(event, Readings.PRICE, cents)))),
                 family, "read"));
     }

@@ -144,7 +144,8 @@ public final class TicketDeskApp implements AutoCloseable {
             String user = apiUser(ctx);
             // Hardened: only your own bookings exist for you. The defect returns anyone's.
             TicketStore.Booking b = store.booking(id(ctx, "id"))
-                    .filter(x -> defects.contains(Defect.OTHERS_BOOKING_VISIBLE) || x.username().equals(user))
+                    .filter(x -> defects.contains(Defect.OTHERS_BOOKING_VISIBLE) || x.username().equals(user)
+                            || defects.contains(Defect.ONE_BOOKING_VISIBLE) && x.username().equals("bob"))
                     .orElseThrow(() -> new TicketStore.BookingException(404, "No booking " + ctx.pathParam("id")));
             ctx.json(b);
         });
@@ -189,8 +190,14 @@ public final class TicketDeskApp implements AutoCloseable {
             if (id == SLOW_EVENT) {
                 pause(defects.contains(Defect.PAGE_OVER_LIMIT) ? TOO_SLOW_PAGE_MILLIS : SLOW_PAGE_MILLIS);
             }
+            if (id == 2 && defects.contains(Defect.OTHER_PAGE_OVER_LIMIT)) {
+                pause(TOO_SLOW_PAGE_MILLIS);
+            }
             TicketStore.Event e = store.event(id)
                     .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + id));
+            if (defects.contains(Defect.ONE_PAGE_WRONG_PRICE) && id == SLOW_EVENT) {
+                e = new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() + 100, e.seatsTotal(), e.seatsLeft());
+            }
             if (defects.contains(Defect.EVENT_PAGE_ADDS_FEE)) {
                 e = new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() * 110 / 100, e.seatsTotal(), e.seatsLeft());
             }
