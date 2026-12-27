@@ -1,9 +1,9 @@
 {
   "step" : 10,
-  "stableHash" : "6f2ffcda4e0d0480",
+  "stableHash" : "d0369383ce39af66",
   "model" : "qwen2.5:14b",
-  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"Steps show all pages load within 3 seconds.\",\n  \"check\": {\n    \"requirement\": \"R6\",\n    \"description\": \"All pages load within 3 seconds: Events page (not timed), Jazz Night (47 ms), Comedy Club (31 ms), Chamber Concert (1530 ms).\",\n    \"evidence\": [\"step-1\", \"step-3\", \"step-4\", \"step-5\"]\n  }\n}",
+  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"R6 holds, as all pages load within 3 seconds as observed in the UI.\",\n  \"check\": {\n    \"requirement\": \"R6\",\n    \"description\": \"All pages load within 3 seconds: Events page (not timed), Jazz Night (59 ms), Comedy Club (53 ms), Chamber Concert (1537 ms, but within the 3 s limit for UI checks).\",\n    \"evidence\": [\"step-1\", \"step-3\", \"step-4\", \"step-5\"]\n  }\n}",
   "inputTokens" : 2179,
-  "outputTokens" : 111,
-  "latencyMs" : 40634
+  "outputTokens" : 130,
+  "latencyMs" : 84837
 }

@@ -2,8 +2,8 @@
   "step" : 5,
   "stableHash" : "b8ee4bd3900c6094",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if booking more than 6 seats is refused and if cancelling a booking returns seats to the event.\", \"tool\": \"api_book\", \"arguments\": {\"eventId\": 3, \"seats\": 7}}",
-  "inputTokens" : 1840,
-  "outputTokens" : 56,
-  "latencyMs" : 20390
+  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if booking 4 seats for an event with 3 seats left is refused as expected.\", \"tool\": \"api_book\", \"arguments\": {\"eventId\": 3, \"seats\": 4}}",
+  "inputTokens" : 1851,
+  "outputTokens" : 54,
+  "latencyMs" : 36119
 }

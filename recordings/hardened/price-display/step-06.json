@@ -5,5 +5,5 @@
   "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check the price and seats left for each event on the events page match the API.\", \"tool\": \"api_get_event\", \"arguments\": {\"eventId\": 1}}",
   "inputTokens" : 1841,
   "outputTokens" : 46,
-  "latencyMs" : 17099
+  "latencyMs" : 35512
 }
