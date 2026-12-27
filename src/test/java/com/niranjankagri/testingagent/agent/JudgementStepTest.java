@@ -93,6 +93,27 @@ public class JudgementStepTest {
         assertEquals(r.rejectedFindings().size(), 1);
     }
 
+    @Test(description = "A refused answer gets one more question, after the requirement not asked yet, and it can use the reason")
+    public void aRefusedAnswerIsAskedOnceMore() {
+        ScriptedModel model = stalled().then(finding("R2", "step-2", "step-4")).then(R3_BROKEN).then(R2_BROKEN);
+        RunResult r = run("asked-again", EnumSet.allOf(Defect.class), model);
+
+        assertEquals(r.foundRequirements(), List.of("R3", "R2"));
+        assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
+        String second = model.prompts().get(8).user();
+        assertTrue(second.contains("# Judge R2 now") && second.contains("all evidence comes from one source"), second);
+    }
+
+    @Test(description = "Never a third question about the same requirement")
+    public void aSecondRefusalIsFinal() {
+        Decision oneSource = finding("R2", "step-2", "step-4");
+        ScriptedModel model = stalled().then(oneSource).then(R3_BROKEN).then(oneSource).then(SEATS);
+        RunResult r = run("refused-twice", EnumSet.allOf(Defect.class), model);
+
+        assertEquals(r.foundRequirements(), List.of("R3"));
+        assertEquals(model.prompts().stream().filter(p -> p.user().contains("# Judge R2 now")).count(), 2);
+    }
+
     @Test(description = "Cancelled without reading the seats before it: R3 cannot be judged, so it is not asked")
     public void aRequirementWithoutItsReadingsIsNotAsked() {
         ScriptedModel model = new ScriptedModel()

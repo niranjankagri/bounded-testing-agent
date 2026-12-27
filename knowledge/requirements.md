@@ -24,6 +24,13 @@ while the run's own readings of that value differ.
 
 - R4: price in cents. A page must show the price the API returns.
 
+## Within a limit
+
+These requirements set a limit for a measured value. A claim that one of them is broken is turned down while no reading
+is over the limit; a claim that it holds is turned down once a reading is over it.
+
+- R6: load time in ms at most 3000. The browser measures it each time it opens an event page.
+
 ## Read before and after a change
 
 These requirements say what a change does to a value. A claim about one of them, broken or holding, is turned down until

@@ -25,9 +25,10 @@ public final class Readings {
 
     public static final String PRICE = "price in cents";
     public static final String SEATS = "seats left";
+    public static final String LOAD_TIME = "load time in ms";
 
     /** Every field a tool can report; the approved knowledge may only name one of these. */
-    public static final Set<String> FIELDS = Set.of(PRICE, SEATS);
+    public static final Set<String> FIELDS = Set.of(PRICE, SEATS, LOAD_TIME);
 
     /** The tools that report {@link #CHANGED}; the approved knowledge may only name one of these. */
     public static final Set<String> CHANGING_TOOLS = Set.of("api_book", "api_cancel");

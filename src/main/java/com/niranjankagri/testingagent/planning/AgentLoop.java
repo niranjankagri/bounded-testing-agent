@@ -15,8 +15,11 @@ import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -26,7 +29,8 @@ import java.util.Set;
  *   <li>any limit reached? ({@link Budget}) If so, stop and say why.</li>
  *   <li>a model that stalls (the same call again and again) or is about to run out of steps, although its steps can
  *       already prove something, is asked to judge one open requirement, with no tool call in the answer format. Each
- *       requirement is asked about once; the answer goes through the same evidence check as any other claim;</li>
+ *       requirement is asked about once, and once more when the evidence check turned the answer down, so the model
+ *       can use the reason; the answer goes through the same evidence check as any other claim;</li>
  *   <li>context → model → one {@link Decision};</li>
  *   <li>a tool call goes through the tool channel (the tools enforce their own permissions);
  *       a finding or a check goes through the {@link EvidenceCheck}; FINISH or a question ends the run;</li>
@@ -72,6 +76,7 @@ public final class AgentLoop {
         Budget.StopReason stop;
         String summary = "";
         Set<String> judged = new HashSet<>();
+        Map<String, Integer> asked = new HashMap<>();
         boolean judging = false;
 
         try (TraceWriter trace = new TraceWriter(runDir.resolve("trace.jsonl"))) {
@@ -85,7 +90,9 @@ public final class AgentLoop {
                 int stepsLeft = goal.budget().maxSteps() - memory.steps().size();
                 List<String> askable = goal.requirements().stream()
                         .filter(r -> !memory.covered().contains(r) && !judged.contains(r))
-                        .filter(r -> !evidence.citable(r, memory).isEmpty()).toList();
+                        .filter(r -> !evidence.citable(r, memory).isEmpty())
+                        // A second question never takes the step of a requirement that was not asked yet
+                        .sorted(Comparator.comparingInt(r -> asked.getOrDefault(r, 0))).toList();
                 // Once asked, the other open requirements follow directly: a stalled model would only stall again
                 judging = !askable.isEmpty() && (judging || stalled || stepsLeft <= askable.size());
                 if (stalled && !judging) {
@@ -97,6 +104,7 @@ public final class AgentLoop {
                 String judge = judging ? askable.get(0) : null;
                 if (judging) {
                     judged.add(judge);
+                    asked.merge(judge, 1, Integer::sum);
                 }
                 ModelClient.Reply reply = model.decide(judging
                         ? new ModelClient.Prompt(runKey, number, context.systemPrompt(),
@@ -171,6 +179,7 @@ public final class AgentLoop {
                         } else {
                             step = new RunMemory.Step(id, number, d, null, null, claim + " -> turned down: " + problem);
                             memory.reject(f.requirement() + " \"" + f.title() + "\": " + problem);
+                            askAgain(judge, asked, judged);
                         }
                         memory.add(step);
                         trace.step(step, reply, 0, problem == null ? "evidence check passed" : "evidence check");
@@ -186,6 +195,7 @@ public final class AgentLoop {
                         } else {
                             step = new RunMemory.Step(id, number, d, null, null, claim + " -> turned down: " + problem);
                             memory.reject(c.requirement() + " holds: " + problem);
+                            askAgain(judge, asked, judged);
                         }
                         memory.add(step);
                         trace.step(step, reply, 0, problem == null ? "evidence check passed" : "evidence check");
@@ -219,6 +229,13 @@ public final class AgentLoop {
         return new RunResult(goal.id(), build, model.model(), stop, summary, memory.accepted(), memory.checked(),
                 memory.rejected(), memory.steps(), blocked, approvals, tokens, modelMillis, seconds(started), writes,
                 runDir);
+    }
+
+    /** After a refused judgement: that requirement may be asked about a second time, never a third. */
+    private static void askAgain(String judge, Map<String, Integer> asked, Set<String> judged) {
+        if (judge != null && asked.get(judge) == 1) {
+            judged.remove(judge);
+        }
     }
 
     /** Whether a decision answers a judgement question: a claim about that requirement, or "cannot tell". */
