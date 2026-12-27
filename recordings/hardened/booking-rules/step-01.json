@@ -1,9 +1,9 @@
 {
   "step" : 1,
-  "stableHash" : "c066629cac832d9f",
+  "stableHash" : "b8ee4bd3900c6094",
   "model" : "qwen2.5:14b",
   "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Start by listing all events to know which one to test.\",\n  \"tool\": \"api_list_events\",\n  \"arguments\": {}\n}",
   "inputTokens" : 1554,
   "outputTokens" : 42,
-  "latencyMs" : 15490
+  "latencyMs" : 14689
 }

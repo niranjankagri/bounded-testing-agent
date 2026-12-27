@@ -8,8 +8,10 @@ import com.niranjankagri.testingagent.reasoning.Decision;
 import com.niranjankagri.testingagent.reasoning.ModelClient;
 import com.niranjankagri.testingagent.support.AgentFixture;
 import com.niranjankagri.testingagent.support.ScriptedModel;
+import com.niranjankagri.testingagent.tools.ToolSpec;
 import org.testng.annotations.Test;
 
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -39,16 +41,18 @@ public class JudgementStepTest {
 
         assertEquals(r.foundRequirements(), List.of("R2", "R3"));
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
+        // Ordered: the answer format is part of the prompt, so its order has to match as well
+        Map<ToolSpec.Family, List<String>> citable = new EnumMap<>(ToolSpec.Family.class);
+        citable.put(ToolSpec.Family.API, List.of("step-1", "step-3"));
+        citable.put(ToolSpec.Family.DATABASE, List.of("step-2", "step-4", "step-5", "step-6"));
         ModelClient.Prompt normal = model.prompts().get(5);
         assertSame(normal.format(), Decision.SCHEMA);
         ModelClient.Prompt first = model.prompts().get(6);
-        assertEquals(first.format(), Decision.judgementSchema("R2",
-                Map.of("API", List.of("step-1", "step-3"), "DATABASE", List.of("step-2", "step-4", "step-5", "step-6"))));
+        assertEquals(first.format(), Decision.judgementSchema("R2", citable));
         assertTrue(first.user().contains("# Judge R2 now"), first.user());
         assertTrue(first.user().contains("Steps you can cite, at least one of each kind: API step-1, step-3; DATABASE step-2"),
                 first.user());
-        assertEquals(model.prompts().get(7).format(), Decision.judgementSchema("R3",
-                Map.of("API", List.of("step-1", "step-3"), "DATABASE", List.of("step-2", "step-4", "step-5", "step-6"))));
+        assertEquals(model.prompts().get(7).format(), Decision.judgementSchema("R3", citable));
         assertEquals(first.stableHash(), normal.stableHash());
     }
 
