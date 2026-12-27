@@ -228,14 +228,53 @@ the answer format's key order changed per JVM, the agent had no way to report a 
 refusals did not point at the missing evidence. `qwen2.5:7b` was tried first and passed nothing: it repeated
 calls, missed overbooking it had seen and reported passes as findings.
 
+### Defects the agent was not tuned on
+
+The agent was improved while looking at the same four seeded defects. To see what that is worth elsewhere, five new
+defects break the same requirements in another way (`--build new`, or `build=new` in `model-agent.yml`). The agent's
+code, prompt, goals and knowledge were left as merged. The expected findings were written down before the first model
+run, and `HeldOutDefectsTest` and `HeldOutUiDefectsTest` prove that each defect can be found with the agent's tools
+within its limits. The previous agent (27df871, without the judgement step) ran on the same builds for comparison.
+
+| Defect | Build | Previous agent (3 runs) | Current agent (3 runs) |
+|---|---|---|---|
+| R2: more than 6 seats at once accepted | new_a | 0 of 3 | 0 of 3, and **"R2 holds" accepted in all 3** |
+| R4: an event's own page adds 10 % | new_a | 3 of 3 | 3 of 3 |
+| R5: "my bookings" in the API lists everybody's | new_a | 0 of 3, "R5 holds" accepted in all 3 | 0 of 3, "R5 holds" accepted in all 3 |
+| R3: cancelling returns only one seat | new_b | 0 of 3 | 0 of 3 |
+| R6: a page takes 3.5 s | new_b | 1 of 3, "R6 holds" accepted in 1 | 1 of 3 |
+| **Defects found** | | **4 of 15** | **4 of 15** |
+| Gate | | 7 of 18 | 7 of 18 |
+| False findings | | 0 | 0 |
+| Broken requirement accepted as holding | | 4 | **6** |
+
+**The gain from 27 Dec did not carry over**: 20 of 20 on the defects it was tuned on, 4 of 15 on new ones, the same as
+before the change. The judgement step even added a new kind of error: the previous agent stopped without an answer on
+R2, the current one is asked and answers that it holds. What the traces show:
+
+- **R2:** the model did try 7 seats, but on an event with none left, so the app refused for the other reason
+  ("Only 0 seats left"). It took that as proof of the limit of 6.
+- **R5:** it tried two bookings by id, got 404 twice and stopped. It never called `api_my_bookings`.
+- **R3:** the model saw 1 seat left after cancelling 3 and still claimed in 5 of 6 runs that R3 holds. The check refused
+  that, because the seats had not been read before the cancellation; the sixth run ran out of writes.
+- **R6:** all six runs reported the slow page, and the evidence check refused it, because a claim needs
+  two steps and one measurement was cited. Two runs found a second step to cite; four did not. So here the
+  **model saw the defect and the check held it back**.
+
+The agent was not changed after this, because tuning it on these defects would end their use as a test. Three runs per
+version, most of them nearly the same steps, are too few to compare the two versions closely.
+
+Runs: current 52098139645, 52098142728, 52098146006; previous 52098149486, 52098152639, 52098155921.
+
 ## Run it
 
 ```sh
-./mvnw test                      # 110 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 114 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
-./agent.sh app 7070 all          # Ticket Desk with every defect; sign in as qa_agent / qa-agent-pass
+./agent.sh app 7070 all          # Ticket Desk with the four seeded defects; sign in as qa_agent / qa-agent-pass
 ./agent.sh run all --model ollama           # live run with a local Ollama (OLLAMA_URL, AGENT_MODEL)
+./agent.sh run all --build new --model ollama   # the five defects the agent was not tuned on
 ./agent.sh approvals target/agent-runs/defects/booking-rules
 ./agent.sh approve target/agent-runs/defects/booking-rules A-1 --by "<your name>"
 ```
@@ -258,12 +297,15 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 ## Limitations
 
 - A local 14b model on a CPU runner; the recorded runs show what *that* model did (5 of 6 through the gate),
-  not what agents can do in general. The gate states the bar (exact findings, decoy ignored, finished by
+  not what agents can do in general. On five defects it was not tuned on it found 4 of 15 (three runs). The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for
   R6, from the browser). Whether they mean what the model says is for the person approving the bug report. For R3 it
   asks that the seats were read around the cancellation, but does not compare the numbers: a model that reads 0, then
   3, and still says "not returned" is not stopped.
+- A claim that a requirement holds is accepted without asking whether every part of it was tried: "R2 holds" passed
+  without a test of the limit of 6, "R5 holds" without a look at the booking list. And one measurement over the
+  limit is not enough for an R6 finding, although it proves one.
 - The issue tracker is a local folder; the approval is a CLI command, not a review UI.
 - Ticket Desk is deliberately small, so a run fits a CPU model's context.
 
