@@ -190,7 +190,8 @@ public final class TicketStore implements AutoCloseable {
      * @throws BookingException when the request breaks a booking rule (the API answers 400 or 409)
      */
     public synchronized Booking book(String username, long eventId, int seats) {
-        if (seats < 1 || seats > MAX_SEATS_PER_BOOKING) {
+        boolean tooMany = seats > MAX_SEATS_PER_BOOKING && !defects.contains(Defect.NO_GROUP_LIMIT);
+        if (seats < 1 || tooMany) {
             throw new BookingException(400, "Seats must be between 1 and " + MAX_SEATS_PER_BOOKING);
         }
         Event event = event(eventId).orElseThrow(() -> new BookingException(404, "No event " + eventId));
@@ -243,6 +244,20 @@ public final class TicketStore implements AutoCloseable {
         }
     }
 
+    /** Everybody's bookings, newest first: only a defect shows them to a customer. */
+    synchronized List<Booking> bookings() {
+        List<Booking> bookings = new ArrayList<>();
+        try (Statement s = db.createStatement();
+             ResultSet r = s.executeQuery("SELECT * FROM bookings ORDER BY id DESC")) {
+            while (r.next()) {
+                bookings.add(booking(r));
+            }
+            return bookings;
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** A user's bookings, newest first. */
     public synchronized List<Booking> bookingsOf(String username) {
         List<Booking> bookings = new ArrayList<>();
@@ -280,7 +295,7 @@ public final class TicketStore implements AutoCloseable {
             status.executeUpdate();
             // The seeded defect: the seats stay taken
             if (!defects.contains(Defect.CANCEL_KEEPS_SEATS)) {
-                seats.setInt(1, booking.seats());
+                seats.setInt(1, defects.contains(Defect.CANCEL_RETURNS_ONE_SEAT) ? 1 : booking.seats());
                 seats.setLong(2, booking.eventId());
                 seats.executeUpdate();
             }

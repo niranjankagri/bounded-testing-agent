@@ -44,7 +44,7 @@ public class AgentReplayTest {
     @DataProvider
     public Object[][] runs() {
         List<Object[]> runs = new ArrayList<>();
-        for (AgentRunner.Build build : AgentRunner.Build.values()) {
+        for (AgentRunner.Build build : List.of(AgentRunner.Build.DEFECTS, AgentRunner.Build.HARDENED)) {
             for (String goal : List.of("booking-rules", "booking-privacy", "price-display")) {
                 runs.add(new Object[]{build, goal});
             }

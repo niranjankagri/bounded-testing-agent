@@ -37,7 +37,7 @@ public class JudgementStepTest {
     @Test(description = "The recorded stall: asked about R2 and R3, the model's answers settle the run")
     public void aStalledRunIsAskedToJudge() {
         ScriptedModel model = stalled().then(R2_BROKEN).then(R3_BROKEN);
-        RunResult r = run("stalled", EnumSet.allOf(Defect.class), model);
+        RunResult r = run("stalled", Defect.seeded(), model);
 
         assertEquals(r.foundRequirements(), List.of("R2", "R3"));
         assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
@@ -59,7 +59,7 @@ public class JudgementStepTest {
     @Test(description = "The question names the requirement and the steps, never which answer is right")
     public void theQuestionIsTheSameOnBothBuilds() {
         String question = null;
-        for (Set<Defect> defects : List.of(EnumSet.allOf(Defect.class), EnumSet.of(Defect.CANCEL_KEEPS_SEATS))) {
+        for (Set<Defect> defects : List.of(Defect.seeded(), EnumSet.of(Defect.CANCEL_KEEPS_SEATS))) {
             ScriptedModel model = stalled().then(R2_BROKEN).then(R3_BROKEN);
             run("neutral-" + defects.size(), defects, model);
             String user = model.prompts().get(6).user();
@@ -71,7 +71,7 @@ public class JudgementStepTest {
 
     @Test(description = "'Cannot tell' leaves that requirement open and goes on with the next one")
     public void cannotTellIsAllowed() {
-        RunResult r = run("cannot-tell", EnumSet.allOf(Defect.class),
+        RunResult r = run("cannot-tell", Defect.seeded(),
                 stalled().then(Decision.ask("not clear")).then(R3_BROKEN).then(SEATS));
 
         assertEquals(r.foundRequirements(), List.of("R3"));
@@ -83,7 +83,7 @@ public class JudgementStepTest {
     @Test(description = "A tool call instead of an answer never runs")
     public void aToolCallIsNotAnAnswer() {
         Decision book = Decision.callTool("one more", "api_book", Map.of("eventId", 2, "seats", 1));
-        RunResult r = run("tool-call", EnumSet.allOf(Defect.class), stalled().then(book).then(R3_BROKEN).then(SEATS));
+        RunResult r = run("tool-call", Defect.seeded(), stalled().then(book).then(R3_BROKEN).then(SEATS));
 
         assertEquals(r.writes(), 2);
         assertEquals(r.foundRequirements(), List.of("R3"));
@@ -92,7 +92,7 @@ public class JudgementStepTest {
 
     @Test(description = "The evidence check judges the answer like any other claim")
     public void unprovedAnswersAreTurnedDown() {
-        RunResult r = run("unproved", EnumSet.allOf(Defect.class),
+        RunResult r = run("unproved", Defect.seeded(),
                 stalled().then(finding("R2", "step-2", "step-4")).then(R3_BROKEN).then(SEATS));
 
         assertEquals(r.foundRequirements(), List.of("R3"));
@@ -121,7 +121,7 @@ public class JudgementStepTest {
                 .then(SEATS)
                 .then(R2_BROKEN).then(R3_BROKEN);
         RunResult r;
-        try (AgentFixture fixture = new AgentFixture("judgement-last-steps", EnumSet.allOf(Defect.class))) {
+        try (AgentFixture fixture = new AgentFixture("judgement-last-steps", Defect.seeded())) {
             r = fixture.run(AgentFixture.goal("booking-rules", new Goal.Limits(6, 100000, 600, 4)), model);
         }
         assertFalse(model.prompts().stream().anyMatch(p -> p.user().contains("# Judge")));

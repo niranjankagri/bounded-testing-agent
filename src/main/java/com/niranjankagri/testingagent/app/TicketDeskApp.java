@@ -36,6 +36,8 @@ public final class TicketDeskApp implements AutoCloseable {
     /** Event whose page is slow on purpose, and how slow. */
     public static final long SLOW_EVENT = 3;
     public static final long SLOW_PAGE_MILLIS = 1500;
+    /** The same page with {@link Defect#PAGE_OVER_LIMIT}: over the 3 s requirement. */
+    public static final long TOO_SLOW_PAGE_MILLIS = 3500;
 
     private static final String SESSION_COOKIE = "td_session";
 
@@ -134,7 +136,10 @@ public final class TicketDeskApp implements AutoCloseable {
         r.get("/api/events", ctx -> ctx.json(store.events()));
         r.get("/api/events/{id}", ctx -> ctx.json(store.event(id(ctx, "id"))
                 .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + ctx.pathParam("id")))));
-        r.get("/api/bookings", ctx -> ctx.json(store.bookingsOf(apiUser(ctx))));
+        r.get("/api/bookings", ctx -> {
+            String user = apiUser(ctx);
+            ctx.json(defects.contains(Defect.MY_BOOKINGS_LISTS_ALL) ? store.bookings() : store.bookingsOf(user));
+        });
         r.get("/api/bookings/{id}", ctx -> {
             String user = apiUser(ctx);
             // Hardened: only your own bookings exist for you. The defect returns anyone's.
@@ -182,10 +187,13 @@ public final class TicketDeskApp implements AutoCloseable {
         r.get("/events/{id}", ctx -> pageUser(ctx).ifPresent(user -> {
             long id = id(ctx, "id");
             if (id == SLOW_EVENT) {
-                pause(SLOW_PAGE_MILLIS);
+                pause(defects.contains(Defect.PAGE_OVER_LIMIT) ? TOO_SLOW_PAGE_MILLIS : SLOW_PAGE_MILLIS);
             }
             TicketStore.Event e = store.event(id)
                     .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + id));
+            if (defects.contains(Defect.EVENT_PAGE_ADDS_FEE)) {
+                e = new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() * 110 / 100, e.seatsTotal(), e.seatsLeft());
+            }
             ctx.html(Pages.event(displayName(user), e, null));
         }));
         r.post("/events/{id}/book", ctx -> pageUser(ctx).ifPresent(user -> {

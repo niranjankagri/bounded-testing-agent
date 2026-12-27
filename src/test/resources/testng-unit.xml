@@ -27,6 +27,7 @@
             <class name="com.niranjankagri.testingagent.agent.ReferenceRunTest"/>
             <class name="com.niranjankagri.testingagent.agent.RunnerOverMcpTest"/>
             <class name="com.niranjankagri.testingagent.agent.JudgementStepTest"/>
+            <class name="com.niranjankagri.testingagent.agent.HeldOutDefectsTest"/>
         </classes>
     </test>
 </suite>

@@ -112,7 +112,7 @@ public class TicketDeskApiTest {
 
     @Test(description = "Defect list parsing: all, none, names")
     public void parseDefects() {
-        assertEquals(Defect.parse("all"), EnumSet.allOf(Defect.class));
+        assertEquals(Defect.parse("all"), Defect.seeded());
         assertTrue(Defect.parse("").isEmpty());
         assertEquals(Defect.parse("stale_price, overbooking"), EnumSet.of(Defect.STALE_PRICE, Defect.OVERBOOKING));
     }

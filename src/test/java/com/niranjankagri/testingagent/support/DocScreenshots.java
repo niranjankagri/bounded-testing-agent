@@ -27,7 +27,7 @@ public final class DocScreenshots {
     public static void main(String[] args) {
         Path out = Path.of("docs", "images");
         shoot(EnumSet.noneOf(Defect.class), out, "hardened");
-        shoot(EnumSet.allOf(Defect.class), out, "defects");
+        shoot(Defect.seeded(), out, "defects");
         System.exit(0);
     }
 
