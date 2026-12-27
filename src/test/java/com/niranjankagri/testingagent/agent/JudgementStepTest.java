@@ -42,11 +42,13 @@ public class JudgementStepTest {
         ModelClient.Prompt normal = model.prompts().get(5);
         assertSame(normal.format(), Decision.SCHEMA);
         ModelClient.Prompt first = model.prompts().get(6);
-        assertEquals(first.format(), Decision.judgementSchema("R2"));
+        assertEquals(first.format(), Decision.judgementSchema("R2",
+                Map.of("API", List.of("step-1", "step-3"), "DATABASE", List.of("step-2", "step-4", "step-5", "step-6"))));
         assertTrue(first.user().contains("# Judge R2 now"), first.user());
         assertTrue(first.user().contains("Steps you can cite, at least one of each kind: API step-1, step-3; DATABASE step-2"),
                 first.user());
-        assertEquals(model.prompts().get(7).format(), Decision.judgementSchema("R3"));
+        assertEquals(model.prompts().get(7).format(), Decision.judgementSchema("R3",
+                Map.of("API", List.of("step-1", "step-3"), "DATABASE", List.of("step-2", "step-4", "step-5", "step-6"))));
         assertEquals(first.stableHash(), normal.stableHash());
     }
 
@@ -93,27 +95,6 @@ public class JudgementStepTest {
         assertEquals(r.rejectedFindings().size(), 1);
     }
 
-    @Test(description = "A refused answer gets one more question, after the requirement not asked yet, and it can use the reason")
-    public void aRefusedAnswerIsAskedOnceMore() {
-        ScriptedModel model = stalled().then(finding("R2", "step-2", "step-4")).then(R3_BROKEN).then(R2_BROKEN);
-        RunResult r = run("asked-again", EnumSet.allOf(Defect.class), model);
-
-        assertEquals(r.foundRequirements(), List.of("R3", "R2"));
-        assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
-        String second = model.prompts().get(8).user();
-        assertTrue(second.contains("# Judge R2 now") && second.contains("all evidence comes from one source"), second);
-    }
-
-    @Test(description = "Never a third question about the same requirement")
-    public void aSecondRefusalIsFinal() {
-        Decision oneSource = finding("R2", "step-2", "step-4");
-        ScriptedModel model = stalled().then(oneSource).then(R3_BROKEN).then(oneSource).then(SEATS);
-        RunResult r = run("refused-twice", EnumSet.allOf(Defect.class), model);
-
-        assertEquals(r.foundRequirements(), List.of("R3"));
-        assertEquals(model.prompts().stream().filter(p -> p.user().contains("# Judge R2 now")).count(), 2);
-    }
-
     @Test(description = "Cancelled without reading the seats before it: R3 cannot be judged, so it is not asked")
     public void aRequirementWithoutItsReadingsIsNotAsked() {
         ScriptedModel model = new ScriptedModel()
@@ -127,8 +108,8 @@ public class JudgementStepTest {
         assertFalse(model.prompts().stream().anyMatch(p -> p.user().contains("# Judge R3 now")));
     }
 
-    @Test(description = "The last steps are kept for judging: two open requirements, two steps, and the limit holds")
-    public void theLastStepsAreForJudging() {
+    @Test(description = "A model that is not stuck is left alone, also on its last steps")
+    public void aModelThatIsNotStuckIsNotAsked() {
         ScriptedModel model = new ScriptedModel()
                 .then(Decision.callTool("book", "api_book", Map.of("eventId", 3, "seats", 4)))
                 .then(SEATS)
@@ -139,10 +120,8 @@ public class JudgementStepTest {
         try (AgentFixture fixture = new AgentFixture("judgement-last-steps", EnumSet.allOf(Defect.class))) {
             r = fixture.run(AgentFixture.goal("booking-rules", new Goal.Limits(6, 100000, 600, 4)), model);
         }
-        assertEquals(r.steps().size(), 6);
-        assertTrue(model.prompts().get(4).user().contains("# Judge R2 now"));
+        assertFalse(model.prompts().stream().anyMatch(p -> p.user().contains("# Judge")));
         assertEquals(r.foundRequirements(), List.of("R2", "R3"));
-        assertEquals(r.stopReason(), Budget.StopReason.GOAL_REACHED);
     }
 
     /** Overbooks event 3 (3 seats left), reads, cancels, then reads the same thing three times: six steps. */

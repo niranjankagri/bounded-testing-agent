@@ -103,10 +103,17 @@ public record Decision(Action action, String reason, String tool, Map<String, Ob
 
     /**
      * The answer format of a judgement step: one requirement, broken, holding or impossible to tell. There is no tool
-     * call in it, so a model that keeps observing has to say what its observations mean.
+     * call in it, so a model that keeps observing has to say what its observations mean. The evidence is one list per
+     * kind of tool: in one list the model named only its database steps, although its reason used the API steps too.
+     *
+     * @param citable the steps that can be cited, by kind of tool; {@link Decisions} joins the lists again
      */
-    public static Map<String, Object> judgementSchema(String requirement) {
-        Map<String, Object> evidence = ordered("type", "array", "items", ordered("type", "string"));
+    public static Map<String, Object> judgementSchema(String requirement, Map<?, List<String>> citable) {
+        Map<String, Object> kinds = new LinkedHashMap<>();
+        citable.forEach((kind, steps) -> kinds.put(kind.toString(), ordered("type", "array",
+                "items", ordered("type", "string", "enum", List.copyOf(steps)), "minItems", citable.size() == 1 ? 2 : 1)));
+        Map<String, Object> evidence = ordered("type", "object", "properties", Collections.unmodifiableMap(kinds),
+                "required", List.copyOf(kinds.keySet()));
         Map<String, Object> only = ordered("type", "string", "enum", List.of(requirement));
         return ordered(
                 "type", "object",

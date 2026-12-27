@@ -87,7 +87,7 @@ public final class ContextBuilder {
         // The answer format is part of what the model is given: a recording made for another format is stale too
         this.stableHash = sha256(systemPrompt + "\n" + stablePart + "\n"
                 + new JsonMapper().writeValueAsString(Decision.SCHEMA) + "\n" + JUDGEMENT + "\n"
-                + new JsonMapper().writeValueAsString(Decision.judgementSchema("R"))).substring(0, 16);
+                + new JsonMapper().writeValueAsString(Decision.judgementSchema("R", Map.of("KIND", List.of("step"))))).substring(0, 16);
     }
 
     public String systemPrompt() {
