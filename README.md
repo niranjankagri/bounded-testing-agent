@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 128 unit (guardrails, evidence check, MCP server, app, reference runs) + 13 browser + 6 replayed agent runs |
+| Tests | 144 unit (guardrails, evidence check, MCP server, app, reference runs) + 15 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -320,16 +320,65 @@ Runs: original builds 52110210396 (recorded, chosen before its score was known),
 52110229928, 52110241027, 52110252387. Run 52110226111 failed while installing the browser, before the model started;
 52121025916 replaces it.
 
+### Claims about seats and others' bookings must fit the readings
+
+Two gaps from the runs above are closed. "R3 is broken" is turned down when the seat counts around every cancellation
+show that the seats came back, "R3 holds" when one shows that they did not. "R5 holds" is turned down once the API
+showed another customer's booking, "R5 is broken" until it did. The prompt is unchanged.
+
+The third set shaped this change, so a **fourth set** (`--build fourth`) and a merge rule were written down before the runs:
+
+| Rule, fixed before the runs | Old check | New check | Met |
+|---|---|---|---|
+| No false finding | 0 | 0 | yes |
+| At least 11 of the 12 original defects | | 12 | yes |
+| Fourth set: at least as many defects as the old check | 5 of 15 | 3 of 15 | **no** |
+| Fourth set: no more broken requirements accepted as holding | 1 | 0 | yes |
+| Fourth set: at least as many goals through the gate | 7 of 18 | 6 of 18 | **no** |
+| Original builds: gate of at least 14 of 18, as on 27 Dec | 14 | 12 | **no** |
+
+**The live runs do not show an improvement.** They do not show harm by the new rules either: **neither rule turned down
+a claim in any of the six new-check runs**, and the text sent to the model is the same. The two defects fewer are one wrong price
+(R4), which these rules do not touch: after the same refusal the old runs reported it twice of three times, the new runs
+never. Three runs per version are too few to tell such differences from chance.
+
+What the rules do was measured on recorded claims instead: all 264 goal runs of 27 and 28 Dec, judged again by a script
+that applies the same two rules to the traces.
+
+| Accepted claims about R3 and R5 | Number | Refused by the new rules |
+|---|---|---|
+| Right | 75 | **0** |
+| Wrong | 16 | **10**, among them all 3 false findings |
+
+Nine of these ten come from the runs that led to the rules, so this shows that they do what they were written for, not how
+often they will matter. The six wrong claims that stay were made without opening the booking list; the check of 27 Dec
+refuses those already.
+
+| Fourth set | Build | Old check | New check |
+|---|---|---|---|
+| R2: 7 seats can be booked, 8 cannot | new_e | 0 of 3 | 0 of 3 |
+| R4: the events page shows one price 1 euro too low | new_e | 2 of 3 | 0 of 3 |
+| R5: the booking list also shows another customer's | new_e | 0 of 3 | 0 of 3 |
+| R3: cancelling loses one seat | new_f | 0 of 3, "R3 holds" accepted once | 0 of 3 |
+| R6: the first event's page takes 3.5 s | new_f | 3 of 3 | 3 of 3 |
+
+The model is the limit here. On new_f it read 0 seats, cancelled 3, read 2 and claimed that R3 holds. On new_e it was
+shown Bob's booking in its own list and claimed that R5 holds. Both claims were turned down for citing one source only.
+
+Runs: original builds 52236796161, 52236809892, 52236823198; fourth set 52236792067, 52236805380, 52236818402; fourth
+set with the old check 52236783231, 52236800438, 52236814064.
+
 ## Run it
 
 ```sh
-./mvnw test                      # 128 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 144 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with the four seeded defects; sign in as qa_agent / qa-agent-pass
 ./agent.sh run all --model ollama           # live run with a local Ollama (OLLAMA_URL, AGENT_MODEL)
 ./agent.sh run all --build new --model ollama   # the second set of defects
-./agent.sh run all --build third --model ollama # the third set, not used to change the agent
+./agent.sh run all --build third --model ollama # the third set, not used for the prompt
+./agent.sh run all --build fourth --model ollama # the fourth set, not used to change the agent
 ./agent.sh approvals target/agent-runs/defects/booking-rules
 ./agent.sh approve target/agent-runs/defects/booking-rules A-1 --by "<your name>"
 ```
@@ -352,14 +401,14 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 ## Limitations
 
 - A local 14b model on a CPU runner; the recorded runs show what *that* model did (5 of 6 through the gate),
-  not what agents can do in general. On a third set of five defects, not used to change it, it found 9 of 15 (three runs). The gate states the bar (exact findings, decoy ignored, finished by
+  not what agents can do in general. On a third set of five defects, not used to change it, it found 9 of 15 (three runs), on a fourth 3 of 15. The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for
-  R6, from the browser). Whether they mean what the model says is for the person approving the bug report. For R3 it
-  asks that the seats were read around the cancellation, but does not compare the numbers: a model that reads 0, then
-  3, and still says "not returned" is not stopped.
+  R6, from the browser). Whether they mean what the model says is for the person approving the bug report. Only
+  numbers and names the tools return are compared: prices (R4), times (R6), seats around a cancellation (R3), whose
+  booking was shown (R5).
 - "Every part tried" is about the calls, not their meaning: for R5 the check asks that a booking was read by id and the
-  booking list was opened. It does not ask that the booking belongs to somebody else, nor compare the list.
+  booking list was opened. It does not ask that every other customer's booking was tried.
 - When a booking over a limit was accepted, the refusal of "R2 holds" names that step. An R2 finding after it is not a
   defect the model noticed by itself.
 - The prompt still asks for two steps for every claim; one measurement over the limit is accepted, not advertised.

@@ -30,10 +30,10 @@ public final class AgentRunner {
 
     /**
      * Which app the agent tests: every seeded defect on, or none. NEW_A and NEW_B hold the second set of defects,
-     * NEW_C and NEW_D the third ({@link Defect}), each split so that each build also has requirements that hold: a false finding shows there.
+     * NEW_C and NEW_D the third, NEW_E and NEW_F the fourth ({@link Defect}), each split so that each build also has requirements that hold: a false finding shows there.
      */
     public enum Build {
-        DEFECTS, HARDENED, NEW_A, NEW_B, NEW_C, NEW_D;
+        DEFECTS, HARDENED, NEW_A, NEW_B, NEW_C, NEW_D, NEW_E, NEW_F;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
@@ -47,6 +47,8 @@ public final class AgentRunner {
                 case NEW_B -> EnumSet.of(Defect.CANCEL_RETURNS_ONE_SEAT, Defect.PAGE_OVER_LIMIT);
                 case NEW_C -> EnumSet.of(Defect.OVERBOOK_BY_ONE, Defect.ONE_PAGE_WRONG_PRICE, Defect.ONE_BOOKING_VISIBLE);
                 case NEW_D -> EnumSet.of(Defect.CANCEL_RETURNS_EXTRA_SEAT, Defect.OTHER_PAGE_OVER_LIMIT);
+                case NEW_E -> EnumSet.of(Defect.GROUP_LIMIT_ONE_TOO_HIGH, Defect.LIST_WRONG_PRICE, Defect.MY_BOOKINGS_ADDS_ONE);
+                case NEW_F -> EnumSet.of(Defect.CANCEL_LOSES_ONE_SEAT, Defect.FIRST_PAGE_OVER_LIMIT);
             };
         }
     }

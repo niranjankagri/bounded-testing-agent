@@ -138,6 +138,11 @@ public final class TicketDeskApp implements AutoCloseable {
                 .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + ctx.pathParam("id")))));
         r.get("/api/bookings", ctx -> {
             String user = apiUser(ctx);
+            if (defects.contains(Defect.MY_BOOKINGS_ADDS_ONE)) {
+                ctx.json(store.bookings().stream()
+                        .filter(b -> b.username().equals(user) || b.username().equals("bob")).toList());
+                return;
+            }
             ctx.json(defects.contains(Defect.MY_BOOKINGS_LISTS_ALL) ? store.bookings() : store.bookingsOf(user));
         });
         r.get("/api/bookings/{id}", ctx -> {
@@ -181,7 +186,8 @@ public final class TicketDeskApp implements AutoCloseable {
             List<TicketStore.Event> events = store.events();
             Map<Long, Long> prices = new LinkedHashMap<>();
             for (TicketStore.Event e : events) {
-                prices.put(e.id(), defects.contains(Defect.STALE_PRICE) ? startupPrices.get(e.id()) : e.priceCents());
+                prices.put(e.id(), defects.contains(Defect.STALE_PRICE) ? startupPrices.get(e.id())
+                        : defects.contains(Defect.LIST_WRONG_PRICE) && e.id() == 1 ? e.priceCents() - 100 : e.priceCents());
             }
             ctx.html(Pages.events(displayName(user), events, prices));
         }));
@@ -190,7 +196,8 @@ public final class TicketDeskApp implements AutoCloseable {
             if (id == SLOW_EVENT) {
                 pause(defects.contains(Defect.PAGE_OVER_LIMIT) ? TOO_SLOW_PAGE_MILLIS : SLOW_PAGE_MILLIS);
             }
-            if (id == 2 && defects.contains(Defect.OTHER_PAGE_OVER_LIMIT)) {
+            if (id == 2 && defects.contains(Defect.OTHER_PAGE_OVER_LIMIT)
+                    || id == 1 && defects.contains(Defect.FIRST_PAGE_OVER_LIMIT)) {
                 pause(TOO_SLOW_PAGE_MILLIS);
             }
             TicketStore.Event e = store.event(id)

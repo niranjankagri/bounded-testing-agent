@@ -51,3 +51,19 @@ These requirements say what a change does to a value. A claim about one of them,
 the run has read the value right before and right after that change, with nothing else changing it in between.
 
 - R3: seats left around api_cancel. Without the count between booking and cancelling nobody can tell what came back.
+
+## Up by the seats of the booking
+
+These requirements say how much a value goes up with a change. A claim that one of them is broken is turned down while
+every change that was read on both sides added exactly the seats of the booking; a claim that it holds is turned down
+once one of them did not.
+
+- R3: seats left after api_cancel. The seats of the booking come back, not more and not fewer.
+
+## Never shown to the test user
+
+These requirements forbid an answer. A claim that one of them is broken is turned down until one of these calls has shown
+it; a claim that it holds is turned down once one has.
+
+- R5: another customer's booking in api_my_bookings. The list is for the user's own bookings.
+- R5: another customer's booking in api_get_booking. Reading one by its id must be refused.

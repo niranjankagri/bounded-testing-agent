@@ -44,9 +44,13 @@ import java.util.stream.Collectors;
  *   <li>a claim that a requirement <em>holds</em> needs every part of it tried, as listed in the approved knowledge. A
  *       refused booking counts only when no other rule could have refused it: a model tried 7 seats on a sold-out event
  *       and took the refusal as proof of the limit of 6.</li>
+ *   <li>a claim about seats given back (R3) must fit the counts around the cancellation: a model read -1, cancelled 4 seats,
+ *       read 3 and still reported that they had not come back;</li>
+ *   <li>a claim about others' bookings (R5) must fit what the API showed: a model listed another customer's booking
+ *       and still called the requirement met.</li>
  * </ol>
- * The fifth rule finds the difference in code, so a defect reported after such a refusal is not one the model
- * noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
+ * The fifth rule and the last two find the difference in code, so a defect reported after such a refusal is not one the
+ * model noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
  * check whether the observations mean what the model says they mean: that is what the person approving the bug report is for, and what the scorecard measures against expected results.
  */
 public final class EvidenceCheck {
@@ -71,6 +75,12 @@ public final class EvidenceCheck {
         if (problem == null) {
             problem = notReadAround(finding.requirement(), memory);
         }
+        if (problem == null) {
+            problem = allGivenBack(finding.requirement(), memory);
+        }
+        if (problem == null) {
+            problem = neverShown(finding.requirement(), memory);
+        }
         return problem != null ? problem : withinLimit(finding.requirement(), memory);
     }
 
@@ -87,6 +97,12 @@ public final class EvidenceCheck {
         }
         if (problem == null) {
             problem = contradiction(check.requirement(), memory);
+        }
+        if (problem == null) {
+            problem = notGivenBack(check.requirement(), memory);
+        }
+        if (problem == null) {
+            problem = shown(check.requirement(), memory);
         }
         return problem != null ? problem : notTried(check.requirement(), memory);
     }
@@ -254,6 +270,80 @@ public final class EvidenceCheck {
             }
         }
         return missing + "; read it between the booking and " + rule.tool() + ", and again after";
+    }
+
+    /** One change with the value read on both sides: what it should have added and what it did. */
+    private record Difference(String text, boolean right) {
+    }
+
+    /** Every change of this rule's tool whose value was read right before and right after it. */
+    private static List<Difference> differences(KnowledgeBase.AroundChange rule, RunMemory memory) {
+        List<Difference> found = new ArrayList<>();
+        Map<String, long[]> waiting = new HashMap<>();
+        Map<String, String> step = new HashMap<>();
+        Map<String, Long> known = new HashMap<>();
+        for (RunMemory.Step s : memory.steps()) {
+            if (s.result() == null || !s.result().executed()) {
+                continue;
+            }
+            Object changed = s.result().data().get(Readings.CHANGED);
+            if (changed != null) {
+                String event = String.valueOf(changed);
+                Long before = known.remove(event);
+                waiting.remove(event);
+                if (rule.tool().equals(s.decision().tool()) && before != null
+                        && s.result().data().get(Readings.CHANGED_SEATS) instanceof Number seats) {
+                    waiting.put(event, new long[]{before, seats.longValue()});
+                    step.put(event, s.id());
+                }
+            }
+            for (Map<?, ?> r : readings(s)) {
+                if (!rule.field().equals(r.get("field"))) {
+                    continue;
+                }
+                String event = String.valueOf(r.get("event"));
+                long value = Long.parseLong(String.valueOf(r.get("value")));
+                known.put(event, value);
+                long[] change = waiting.remove(event);
+                if (change != null) {
+                    found.add(new Difference(rule.field() + " of event " + event + " went from " + change[0] + " to " + value
+                            + " with " + rule.tool() + " (" + step.get(event) + ") of " + change[1] + " seats",
+                            value - change[0] == change[1]));
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Why "the seats do not come back" is wrong: every change read on both sides gave back exactly its seats. */
+    private String allGivenBack(String requirement, RunMemory memory) {
+        List<Difference> all = knowledge.givenBack(requirement).map(rule -> differences(rule, memory)).orElse(List.of());
+        return all.isEmpty() || all.stream().anyMatch(d -> !d.right()) ? null
+                : "your own readings contradict it: " + all.stream().map(Difference::text).collect(Collectors.joining("; "));
+    }
+
+    /** Why "the seats come back" is wrong: a change read on both sides gave back more or fewer. */
+    private String notGivenBack(String requirement, RunMemory memory) {
+        return knowledge.givenBack(requirement).flatMap(rule -> differences(rule, memory).stream().filter(d -> !d.right())
+                .findFirst()).map(d -> "your own readings contradict it: " + d.text()).orElse(null);
+    }
+
+    /** Why "a customer can see others' bookings" is not proved: none of the calls showed one. */
+    private String neverShown(String requirement, RunMemory memory) {
+        Set<String> tools = knowledge.neverShown(requirement);
+        return tools.isEmpty() || shown(requirement, memory) != null ? null
+                : "no " + String.join(" or ", tools) + " answer in this run shows another customer's booking";
+    }
+
+    /** Why "a customer sees only their own" is wrong: a step showed another customer's booking, cited or not. */
+    private String shown(String requirement, RunMemory memory) {
+        Set<String> tools = knowledge.neverShown(requirement);
+        return memory.steps().stream()
+                .filter(s -> s.result() != null && s.result().executed() && tools.contains(s.decision().tool())
+                        && s.result().data().get(Readings.OTHERS) != null)
+                .map(s -> "your own steps contradict it: " + s.id() + " (" + s.decision().tool()
+                        + ") showed another customer's booking, id " + s.result().data().get(Readings.OTHERS))
+                .findFirst().orElse(null);
     }
 
     private static List<String> eventsRead(RunMemory.Step step, String field) {
