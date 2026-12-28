@@ -36,6 +36,13 @@ public final class KnowledgeBase {
     /** A line of the section "Read before and after a change": {@code - R3: seats left around api_cancel. Why.} */
     private static final Pattern AROUND = Pattern.compile("^- (R\\d+): ([a-z ]+) around ([a-z_]+)\\. (.+)$", Pattern.MULTILINE);
 
+    /** A line of the section "Up by the seats of the booking": {@code - R3: seats left after api_cancel. Why.} */
+    private static final Pattern GIVEN_BACK = Pattern.compile("^- (R\\d+): ([a-z ]+) after ([a-z_]+)\\. (.+)$", Pattern.MULTILINE);
+
+    /** A line of the section "Never shown to the test user": {@code - R5: another customer's booking in <tool>. Why.} */
+    private static final Pattern NEVER_SHOWN = Pattern.compile("^- (R\\d+): another customer's booking in ([a-z_]+)\\. (.+)$",
+            Pattern.MULTILINE);
+
     /** A line of the section "Within a limit": {@code - R6: load time in ms at most 3000. Where it is measured.} */
     private static final Pattern LIMIT = Pattern.compile("^- (R\\d+): ([a-z ]+) at most (\\d{1,9})\\. (.+)$", Pattern.MULTILINE);
 
@@ -90,11 +97,14 @@ public final class KnowledgeBase {
     private final Map<String, AroundChange> aroundChange;
     private final Map<String, Limit> limits;
     private final Map<String, List<Trial>> trials;
+    private final Map<String, AroundChange> givenBack;
+    private final Map<String, Set<String>> neverShown;
     private final String defectHistory;
 
     private KnowledgeBase(Map<String, String> requirements, Map<String, OneSource> oneSource,
                           Map<String, String> sameValue, Map<String, AroundChange> aroundChange,
-                          Map<String, Limit> limits, Map<String, List<Trial>> trials, String defectHistory) {
+                          Map<String, Limit> limits, Map<String, List<Trial>> trials,
+                          Map<String, AroundChange> givenBack, Map<String, Set<String>> neverShown, String defectHistory) {
         // Keeps the file's order (Map.copyOf would not): the prompt, and so the recording hash, must not vary
         this.requirements = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(requirements));
         this.oneSource = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(oneSource));
@@ -102,6 +112,8 @@ public final class KnowledgeBase {
         this.aroundChange = Map.copyOf(aroundChange);
         this.limits = Map.copyOf(limits);
         this.trials = Map.copyOf(trials);
+        this.givenBack = Map.copyOf(givenBack);
+        this.neverShown = Map.copyOf(neverShown);
         this.defectHistory = defectHistory;
     }
 
@@ -152,11 +164,41 @@ public final class KnowledgeBase {
                 }
                 limits.put(l.group(1), new Limit(l.group(2), Long.parseLong(l.group(3))));
             }
-            return new KnowledgeBase(reqs, one, same, around, limits, trials(reqText, reqs),
+            Map<String, AroundChange> givenBack = new LinkedHashMap<>();
+            for (Matcher g : lines(reqText, "## Up by the seats of the booking", GIVEN_BACK)) {
+                AroundChange change = new AroundChange(g.group(2), g.group(3));
+                // Only judged with readings on both sides, so the same line must stand in the section before
+                if (!change.equals(around.get(g.group(1)))) {
+                    throw new IllegalStateException("requirements.md: " + g.group() + " is not read before and after that change");
+                }
+                givenBack.put(g.group(1), change);
+            }
+            Map<String, Set<String>> neverShown = new LinkedHashMap<>();
+            for (Matcher n : lines(reqText, "## Never shown to the test user", NEVER_SHOWN)) {
+                if (!reqs.containsKey(n.group(1)) || !Readings.BOOKING_TOOLS.contains(n.group(2))) {
+                    throw new IllegalStateException("requirements.md: " + n.group() + " names no requirement or no tool that "
+                            + "shows bookings " + Readings.BOOKING_TOOLS);
+                }
+                neverShown.computeIfAbsent(n.group(1), k -> new java.util.LinkedHashSet<>()).add(n.group(2));
+            }
+            return new KnowledgeBase(reqs, one, same, around, limits, trials(reqText, reqs), givenBack, neverShown,
                     Files.readString(folder.resolve("defect-history.md")).strip());
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read the knowledge folder " + folder, e);
         }
+    }
+
+    /** The lines of a section, each matched; a list line that does not fit the pattern is an error, not skipped. */
+    private static List<Matcher> lines(String text, String heading, Pattern pattern) {
+        List<Matcher> found = new ArrayList<>();
+        for (String line : section(text, heading).lines().filter(l -> l.startsWith("- ")).toList()) {
+            Matcher m = pattern.matcher(line);
+            if (!m.matches()) {
+                throw new IllegalStateException("requirements.md: \"" + line + "\" does not fit its section");
+            }
+            found.add(m);
+        }
+        return found;
     }
 
     /** The lines of "Tried before it holds", in the file's order; a line that says nothing usable is an error. */
@@ -218,6 +260,16 @@ public final class KnowledgeBase {
     /** The value to read before and after a change before this requirement can be judged, if it is one of those. */
     public Optional<AroundChange> aroundChange(String id) {
         return Optional.ofNullable(aroundChange.get(id));
+    }
+
+    /** The value that must go up by the seats of the booking with a change, if this requirement says so. */
+    public Optional<AroundChange> givenBack(String id) {
+        return Optional.ofNullable(givenBack.get(id));
+    }
+
+    /** The tools that must never show another customer's booking for this requirement to hold; empty for the others. */
+    public Set<String> neverShown(String id) {
+        return neverShown.getOrDefault(id, Set.of());
     }
 
     /** The limit a measured value has to stay within for this requirement to hold, if it sets one. */

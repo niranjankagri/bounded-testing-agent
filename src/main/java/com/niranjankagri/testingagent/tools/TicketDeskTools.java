@@ -93,9 +93,9 @@ public final class TicketDeskTools {
         handlers.put("ui_view_event", a -> viewEvent(number(a, "eventId")));
         handlers.put("api_list_events", a -> http("GET /api/events", api().events()));
         handlers.put("api_get_event", a -> http("GET /api/events/" + number(a, "eventId"), api().event(number(a, "eventId"))));
-        handlers.put("api_get_booking", a -> http("GET /api/bookings/" + number(a, "bookingId"),
+        handlers.put("api_get_booking", a -> bookings("GET /api/bookings/" + number(a, "bookingId"),
                 api().booking(number(a, "bookingId"))));
-        handlers.put("api_my_bookings", a -> http("GET /api/bookings", api().myBookings()));
+        handlers.put("api_my_bookings", a -> bookings("GET /api/bookings", api().myBookings()));
         handlers.put("api_book", a -> change("POST /api/bookings eventId=" + number(a, "eventId") + " seats="
                 + number(a, "seats"), api().book(number(a, "eventId"), (int) number(a, "seats"))));
         handlers.put("api_cancel", a -> change("DELETE /api/bookings/" + number(a, "bookingId"),
@@ -130,11 +130,23 @@ public final class TicketDeskTools {
         return http(request, r, new LinkedHashMap<>());
     }
 
+    /** An answer that may only hold the test user's own bookings; anybody else's are named in the result. */
+    private ToolResult bookings(String request, TicketDeskApi.Response r) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        Object body = r.body() == null ? null : JSON.treeToValue(r.body(), Object.class);
+        List<String> others = Readings.othersBookings(body, Accounts.QA_AGENT.username());
+        if (!others.isEmpty()) {
+            data.put(Readings.OTHERS, others);
+        }
+        return http(request, r, data);
+    }
+
     /** A booking or a cancellation: when the app accepted it, the result also names the event whose seats it is about. */
     private ToolResult change(String request, TicketDeskApi.Response r) {
         Map<String, Object> data = new LinkedHashMap<>();
         if (r.status() < 300 && r.body() != null && r.body().hasNonNull("eventId")) {
             data.put(Readings.CHANGED, r.body().get("eventId").asString());
+            data.put(Readings.CHANGED_SEATS, r.body().path("seats").asInt());
         }
         return http(request, r, data);
     }

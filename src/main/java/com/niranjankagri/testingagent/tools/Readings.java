@@ -23,6 +23,12 @@ public final class Readings {
     /** Key in {@link ToolResult#data()}: the event whose seats this call booked or gave back; absent when refused. */
     public static final String CHANGED = "changedEvent";
 
+    /** Key in {@link ToolResult#data()}: how many seats that call booked or cancelled, as the app answered. */
+    public static final String CHANGED_SEATS = "changedSeats";
+
+    /** Key in {@link ToolResult#data()}: the ids of other customers' bookings that this call showed; absent for none. */
+    public static final String OTHERS = "bookingsOfOthers";
+
     public static final String PRICE = "price in cents";
     public static final String SEATS = "seats left";
     public static final String LOAD_TIME = "load time in ms";
@@ -32,6 +38,9 @@ public final class Readings {
 
     /** The tools that report {@link #CHANGED}; the approved knowledge may only name one of these. */
     public static final Set<String> CHANGING_TOOLS = Set.of("api_book", "api_cancel");
+
+    /** The tools that report {@link #OTHERS}; the approved knowledge may only name one of these. */
+    public static final Set<String> BOOKING_TOOLS = Set.of("api_my_bookings", "api_get_booking");
 
     private static final Pattern PLAIN_READ = Pattern.compile("^select [a-z_*, ]+ from events(?: where id ?= ?([0-9]{1,9}))?"
             + "(?: order by [a-z_, ]+)?(?: limit [0-9]+)? ?;?$");
@@ -46,6 +55,17 @@ public final class Readings {
         reading.put("field", field);
         reading.put("value", String.valueOf(value));
         return reading;
+    }
+
+    /** The ids of the bookings in an API answer that belong to somebody else than this user. */
+    static List<String> othersBookings(Object body, String user) {
+        List<String> others = new ArrayList<>();
+        for (Object item : body instanceof List<?> list ? list : java.util.Collections.singletonList(body)) {
+            if (item instanceof Map<?, ?> b && b.get("username") != null && !user.equals(b.get("username"))) {
+                others.add(String.valueOf(b.get("id")));
+            }
+        }
+        return others;
     }
 
     /** The price and seats left of the event, or of every event, in an API answer; empty for anything else. */
