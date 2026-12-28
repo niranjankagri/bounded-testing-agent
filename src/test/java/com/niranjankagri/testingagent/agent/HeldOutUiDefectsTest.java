@@ -83,6 +83,27 @@ public class HeldOutUiDefectsTest {
         assertEquals(r.foundRequirements(), List.of("R6"));
     }
 
+    @Test(description = "Fifth set, R4: the API has the Comedy Club at 27.00, the pages at 25.00")
+    public void theApiReturnsOneWrongPrice() {
+        RunResult r = HeldOutDefectsTest.run("fifth-price", "price-display", Defect.API_WRONG_PRICE, new ScriptedModel()
+                .then(LIST).then(API).then(open(2)).then(HeldOutDefectsTest.finding("R4", "step-1", "step-2")));
+
+        assertTrue(r.steps().get(1).outcome().contains("2700"), r.steps().get(1).outcome());
+        assertTrue(r.steps().get(2).outcome().contains("2500 cents"), r.steps().get(2).outcome());
+        assertEquals(r.foundRequirements(), List.of("R4"));
+    }
+
+    @Test(description = "Fifth set, R6: every event page is over the limit")
+    public void everyPageIsTooSlow() {
+        RunResult r = HeldOutDefectsTest.run("fifth-slow", "price-display", Defect.ALL_PAGES_OVER_LIMIT, new ScriptedModel()
+                .then(open(1)).then(open(2)).then(open(3)).then(HeldOutDefectsTest.finding("R6", "step-2")));
+
+        for (int i = 0; i < 3; i++) {
+            assertTrue(r.steps().get(i).outcome().contains("OVER the 3 s limit"), r.steps().get(i).outcome());
+        }
+        assertEquals(r.foundRequirements(), List.of("R6"));
+    }
+
     private static Decision open(int event) {
         return Decision.callTool("open", "ui_view_event", Map.of("eventId", event));
     }

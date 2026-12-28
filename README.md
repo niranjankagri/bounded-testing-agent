@@ -20,7 +20,7 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 144 unit (guardrails, evidence check, MCP server, app, reference runs) + 15 browser + 6 replayed agent runs |
+| Tests | 150 unit (guardrails, evidence check, MCP server, app, reference runs) + 17 browser + 6 replayed agent runs |
 
 ## How a run works
 
@@ -368,17 +368,62 @@ shown Bob's booking in its own list and claimed that R5 holds. Both claims were 
 Runs: original builds 52236796161, 52236809892, 52236823198; fourth set 52236792067, 52236805380, 52236818402; fourth
 set with the old check 52236783231, 52236800438, 52236814064.
 
+### A refusal names the contradiction first
+
+On the fourth set the model read 0 seats, cancelled 3, read 2 and claimed that R3 holds. It was told only to cite a second
+kind of tool. Now a refused "it holds" first names what the run itself has seen against it, and only then what is missing.
+What is accepted and what is refused stays the same, and so does the prompt.
+
+The fourth set led to this change, so a **fifth set** (`--build fifth`) and a merge rule were written down before the runs,
+three per version:
+
+| Rule, fixed before the runs | Before | New order | Met |
+|---|---|---|---|
+| No false finding | 0 | 0 | yes |
+| At least 11 of the 12 original defects | 12 | 11 | yes |
+| Fourth set: at least 6 defects | 3 of 15 | 6 of 15 | yes |
+| Fifth set: at least as many defects as before | 5 of 15 | 6 of 15 | yes |
+| Fifth set: no more broken requirements accepted as holding | 0 | 0 | yes |
+| Original builds: gate of at least 12 of 18 | 12 | 13 | yes |
+
+**All six are met, but the new order did not cause it.** In the nine runs with it, 59 claims that a requirement holds were
+turned down. In 57 the model got the text it would have got before. In the other two, both on the fourth set, the new order
+named the contradiction, and the model did not report the defect either time:
+
+- **R5, new_e:** the refusal came at the last step of the run.
+- **R3, new_f:** told that the seats went from 0 to 2 after 3 were cancelled, it read the 2 again in the database and went on
+  to R2.
+
+The extra defects are all wrong prices (R4), where the refusal is the same in both versions. On the fourth set three
+measurements have now given 5, 3 and 6 of 15; that is how much three runs vary. The change was merged because the text is
+more useful and nothing got worse, not because the agent finds more.
+
+| Fifth set | Build | Before | New order |
+|---|---|---|---|
+| R2: a sold-out event still takes one seat | new_g | 0 of 3 | 0 of 3 |
+| R4: the API gives another price for one event | new_g | 2 of 3 | 3 of 3 |
+| R5: the last booking of another customer can be read | new_g | 0 of 3 | 0 of 3 |
+| R3: cancelling returns twice the seats | new_h | 0 of 3 | 0 of 3 |
+| R6: every event page takes 3.3 s | new_h | 3 of 3 | 3 of 3 |
+
+On both sets the model finds what one reading shows (a price, a time) and misses what takes a planned sequence of steps
+(R2, R3, R5). No wrong "it holds" was accepted there, so those goals end at the step limit and not with a wrong answer.
+
+Runs: original builds 52272136631, 52272159457, 52272182692; fourth set 52272141727, 52272166135, 52272188956; fifth
+set 52272131380, 52272153849, 52272176693; fifth set before the change 52272126513, 52272147760, 52272171949.
+
 ## Run it
 
 ```sh
-./mvnw test                      # 144 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 150 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with the four seeded defects; sign in as qa_agent / qa-agent-pass
 ./agent.sh run all --model ollama           # live run with a local Ollama (OLLAMA_URL, AGENT_MODEL)
 ./agent.sh run all --build new --model ollama   # the second set of defects
 ./agent.sh run all --build third --model ollama # the third set, not used for the prompt
-./agent.sh run all --build fourth --model ollama # the fourth set, not used to change the agent
+./agent.sh run all --build fourth --model ollama # the fourth set, which led to the order of refusals
+./agent.sh run all --build fifth --model ollama  # the fifth set, not used to change the agent
 ./agent.sh approvals target/agent-runs/defects/booking-rules
 ./agent.sh approve target/agent-runs/defects/booking-rules A-1 --by "<your name>"
 ```
@@ -401,7 +446,8 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 ## Limitations
 
 - A local 14b model on a CPU runner; the recorded runs show what *that* model did (5 of 6 through the gate),
-  not what agents can do in general. On a third set of five defects, not used to change it, it found 9 of 15 (three runs), on a fourth 3 of 15. The gate states the bar (exact findings, decoy ignored, finished by
+  not what agents can do in general. On a third set of five defects, not used to change it, it found 9 of 15 (three runs), on a fourth
+  3 and 6 of 15, on a fifth 6 of 15. The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for
   R6, from the browser). Whether they mean what the model says is for the person approving the bug report. Only

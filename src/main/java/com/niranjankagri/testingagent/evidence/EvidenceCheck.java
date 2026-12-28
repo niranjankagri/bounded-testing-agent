@@ -14,10 +14,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Decides whether a claim is proved: a finding (a requirement is broken) or a check (it holds). A model can
@@ -49,6 +52,8 @@ import java.util.stream.Collectors;
  *   <li>a claim about others' bookings (R5) must fit what the API showed: a model listed another customer's booking
  *       and still called the requirement met.</li>
  * </ol>
+ * When a claim that a requirement <em>holds</em> is wrong and badly cited, the refusal names what is wrong. It used to
+ * ask for a second kind of tool first; a model then cited one, or ran out of steps, and never looked at the numbers.
  * The fifth rule and the last two find the difference in code, so a defect reported after such a refusal is not one the
  * model noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
  * check whether the observations mean what the model says they mean: that is what the person approving the bug report is for, and what the scorecard measures against expected results.
@@ -57,6 +62,8 @@ public final class EvidenceCheck {
 
     /** Minimum number of cited steps. */
     public static final int MIN_STEPS = 2;
+
+    private static final String STEPS_CONTRADICT = "your own steps contradict it: ";
 
     private final KnowledgeBase knowledge;
     private final Set<String> goalRequirements;
@@ -88,23 +95,34 @@ public final class EvidenceCheck {
      * @return why the check is not supported, or {@code null} when it is
      */
     public String problem(Decision.Check check, RunMemory memory) {
-        String problem = problem(check.requirement(), check.evidence(), memory, MIN_STEPS);
+        // First what is wrong with the claim, then what is missing to prove it: told only to cite another source, a model
+        // went and proved the same wrong claim more thoroughly
+        String problem = goalRequirements.contains(check.requirement()) ? contradicted(check.requirement(), memory) : null;
+        if (problem == null) {
+            problem = problem(check.requirement(), check.evidence(), memory, MIN_STEPS);
+        }
         if (problem == null) {
             problem = notReadAround(check.requirement(), memory);
         }
-        if (problem == null) {
-            problem = overLimit(check.requirement(), memory);
-        }
-        if (problem == null) {
-            problem = contradiction(check.requirement(), memory);
-        }
-        if (problem == null) {
-            problem = notGivenBack(check.requirement(), memory);
-        }
-        if (problem == null) {
-            problem = shown(check.requirement(), memory);
-        }
         return problem != null ? problem : notTried(check.requirement(), memory);
+    }
+
+    /** What the run itself has seen that speaks against "this requirement holds", cited or not, or {@code null}. */
+    private String contradicted(String requirement, RunMemory memory) {
+        return Stream.<Supplier<String>>of(
+                        () -> overLimit(requirement, memory),
+                        () -> contradiction(requirement, memory),
+                        () -> notGivenBack(requirement, memory),
+                        () -> shown(requirement, memory),
+                        () -> bookedOverLimit(requirement, memory))
+                .map(Supplier::get).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** The booking that this requirement should have refused, or {@code null}. */
+    private String bookedOverLimit(String requirement, RunMemory memory) {
+        return knowledge.trials(requirement).stream().filter(KnowledgeBase.Trial::refused)
+                .map(trial -> bookingNotRefused(trial, memory))
+                .filter(problem -> problem != null && problem.startsWith(STEPS_CONTRADICT)).findFirst().orElse(null);
     }
 
     /** What the run has not tried yet before it may say that this requirement holds, or {@code null}. */
@@ -163,7 +181,7 @@ public final class EvidenceCheck {
                 if (onlyThisRule && step.result().refusedByApp()) {
                     refused = true;
                 } else if (onlyThisRule && step.result().data().get(Readings.CHANGED) != null) {
-                    return "your own steps contradict it: " + step.id() + " booked " + seats + " seats of event "
+                    return STEPS_CONTRADICT + step.id() + " booked " + seats + " seats of event "
                             + step.decision().arguments().get("eventId") + " with " + seatsLeft + " left";
                 }
             }
@@ -186,7 +204,7 @@ public final class EvidenceCheck {
     /** The limit per booking the approved knowledge gives for a goal requirement, or {@code null}. */
     private Integer perBookingLimit() {
         return goalRequirements.stream().flatMap(r -> knowledge.trials(r).stream())
-                .map(KnowledgeBase.Trial::overSeats).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                .map(KnowledgeBase.Trial::overSeats).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     private static List<Map<?, ?>> readings(RunMemory.Step step) {
@@ -341,7 +359,7 @@ public final class EvidenceCheck {
         return memory.steps().stream()
                 .filter(s -> s.result() != null && s.result().executed() && tools.contains(s.decision().tool())
                         && s.result().data().get(Readings.OTHERS) != null)
-                .map(s -> "your own steps contradict it: " + s.id() + " (" + s.decision().tool()
+                .map(s -> STEPS_CONTRADICT + s.id() + " (" + s.decision().tool()
                         + ") showed another customer's booking, id " + s.result().data().get(Readings.OTHERS))
                 .findFirst().orElse(null);
     }
