@@ -104,8 +104,7 @@ public class TriedBeforeHoldsTest {
         seats(2, 53);
         book(2, 8, false);
 
-        assertEquals(holds("R2"), "not every part of it was tried: "
-                + "your own steps contradict it: step-4 booked 7 seats of event 2 with 60 left");
+        assertEquals(holds("R2"), "your own steps contradict it: step-4 booked 7 seats of event 2 with 60 left");
         assertNull(check.problem(new Decision.Finding("7 seats", "R2", "high", "seen", List.of("step-1", "step-4")), memory));
     }
 

@@ -106,6 +106,41 @@ public class FitsTheReadingsTest {
         assertEquals(holds("R5"), "your own steps contradict it: step-4 (api_my_bookings) showed another customer's booking, id [2]");
     }
 
+    @Test(description = "The contradiction is named first, also when the claim cites one kind of tool only")
+    public void theContradictionComesBeforeTheForm() {
+        add("api_get_event", ToolSpec.Family.API, Map.of(Readings.KEY, List.of(Readings.of(3, Readings.SEATS, 0))));
+        change("api_cancel", 3, 3);
+        add("api_get_event", ToolSpec.Family.API, Map.of(Readings.KEY, List.of(Readings.of(3, Readings.SEATS, 2))));
+        assertEquals(holds("R3"), "your own readings contradict it: seats left of event 3 went from 0 to 2 with api_cancel "
+                + "(step-2) of 3 seats");
+
+        add("api_my_bookings", ToolSpec.Family.API, Map.of(Readings.OTHERS, List.of("2")));
+        assertTrue(holds("R5").startsWith("your own steps contradict it: step-4 (api_my_bookings)"), holds("R5"));
+    }
+
+    @Test(description = "Without a contradiction the missing second source is still asked for")
+    public void theFormIsStillChecked() {
+        add("api_get_event", ToolSpec.Family.API, Map.of(Readings.KEY, List.of(Readings.of(3, Readings.SEATS, 0))));
+        change("api_cancel", 3, 3);
+        add("api_get_event", ToolSpec.Family.API, Map.of(Readings.KEY, List.of(Readings.of(3, Readings.SEATS, 3))));
+
+        assertTrue(holds("R3").startsWith("all evidence comes from one source ([API])"), holds("R3"));
+    }
+
+    @Test(description = "The recorded wrong claim of 28 Dec: refused with the reason, the model can report the defect next")
+    public void theModelLearnsWhatIsWrongAtOnce() {
+        Decision event = Decision.callTool("seats", "api_get_event", Map.of("eventId", 3));
+        RunResult r = run("reason-first", "booking-rules", EnumSet.of(Defect.CANCEL_LOSES_ONE_SEAT), new ScriptedModel()
+                .then(Decision.callTool("book", "api_book", Map.of("eventId", 3, "seats", 3))).then(event)
+                .then(Decision.callTool("cancel", "api_cancel", Map.of("bookingId", 4))).then(event)
+                .then(Decision.checked("holds", new Decision.Check("R3", "3 seats are back", List.of("step-2", "step-4"))))
+                .then(seats()).then(report("R3", "step-4", "step-6")).then(Decision.finish("done")));
+
+        assertTrue(r.steps().get(4).outcome().contains("went from 0 to 2 with api_cancel (step-3) of 3 seats"),
+                r.steps().get(4).outcome());
+        assertEquals(r.foundRequirements(), List.of("R3"));
+    }
+
     @Test(description = "The recorded false finding, through the real loop, app and tools")
     public void theRecordedFalseFindingIsRefused() {
         RunResult r = run("seats-came-back", "booking-rules", EnumSet.of(Defect.OVERBOOK_BY_ONE), new ScriptedModel()
