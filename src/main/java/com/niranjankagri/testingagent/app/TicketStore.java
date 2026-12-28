@@ -190,7 +190,8 @@ public final class TicketStore implements AutoCloseable {
      * @throws BookingException when the request breaks a booking rule (the API answers 400 or 409)
      */
     public synchronized Booking book(String username, long eventId, int seats) {
-        boolean tooMany = seats > MAX_SEATS_PER_BOOKING && !defects.contains(Defect.NO_GROUP_LIMIT);
+        int limit = defects.contains(Defect.GROUP_LIMIT_ONE_TOO_HIGH) ? MAX_SEATS_PER_BOOKING + 1 : MAX_SEATS_PER_BOOKING;
+        boolean tooMany = seats > limit && !defects.contains(Defect.NO_GROUP_LIMIT);
         if (seats < 1 || tooMany) {
             throw new BookingException(400, "Seats must be between 1 and " + MAX_SEATS_PER_BOOKING);
         }
@@ -297,7 +298,8 @@ public final class TicketStore implements AutoCloseable {
             // The seeded defect: the seats stay taken
             if (!defects.contains(Defect.CANCEL_KEEPS_SEATS)) {
                 seats.setInt(1, defects.contains(Defect.CANCEL_RETURNS_ONE_SEAT) ? 1
-                        : defects.contains(Defect.CANCEL_RETURNS_EXTRA_SEAT) ? booking.seats() + 1 : booking.seats());
+                        : defects.contains(Defect.CANCEL_RETURNS_EXTRA_SEAT) ? booking.seats() + 1
+                        : defects.contains(Defect.CANCEL_LOSES_ONE_SEAT) ? booking.seats() - 1 : booking.seats());
                 seats.setLong(2, booking.eventId());
                 seats.executeUpdate();
             }

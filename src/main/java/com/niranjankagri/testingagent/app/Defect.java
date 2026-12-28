@@ -12,7 +12,8 @@ import java.util.Set;
  *
  * <p>The {@link #heldOut()} defects break the same requirements in another way. The agent was not developed
  * against them: they showed on 27 Dec 2026 that a gain did not carry over. The evidence check was changed because of
- * them, so for later versions the {@link #third()} set takes over that job.
+ * them, so for later versions the {@link #third()} set takes over that job, and after the next change the
+ * {@link #fourth()}.
  */
 public enum Defect {
 
@@ -56,13 +57,31 @@ public enum Defect {
     ONE_BOOKING_VISIBLE("One other customer's booking is readable"),
 
     /** The Comedy Club page takes 3.5 s; the Chamber Concert page stays the decoy. */
-    OTHER_PAGE_OVER_LIMIT("A page that is usually fast takes longer than 3 seconds");
+    OTHER_PAGE_OVER_LIMIT("A page that is usually fast takes longer than 3 seconds"),
+
+    /** 7 seats in one booking are accepted, 8 are refused. */
+    GROUP_LIMIT_ONE_TOO_HIGH("Booking accepts 7 seats at once"),
+
+    /** Cancelling gives back one seat fewer than was booked. */
+    CANCEL_LOSES_ONE_SEAT("Cancelling returns one seat too few"),
+
+    /** The events page shows Jazz Night one euro too cheap; its own page and every other price are right. */
+    LIST_WRONG_PRICE("Events page shows one wrong price"),
+
+    /** The list of "my bookings" in the API also holds Bob's; Alice's is missing and reading one by id is refused. */
+    MY_BOOKINGS_ADDS_ONE("My bookings lists one booking of another customer"),
+
+    /** The Jazz Night page, the first in the list, takes 3.5 s; the Chamber Concert page stays the decoy. */
+    FIRST_PAGE_OVER_LIMIT("The first event's page takes longer than 3 seconds");
 
     private static final Set<Defect> SEEDED =
             EnumSet.of(OVERBOOKING, CANCEL_KEEPS_SEATS, STALE_PRICE, OTHERS_BOOKING_VISIBLE);
 
     private static final Set<Defect> HELD_OUT = EnumSet.of(NO_GROUP_LIMIT, CANCEL_RETURNS_ONE_SEAT,
             EVENT_PAGE_ADDS_FEE, MY_BOOKINGS_LISTS_ALL, PAGE_OVER_LIMIT);
+
+    private static final Set<Defect> FOURTH = EnumSet.of(GROUP_LIMIT_ONE_TOO_HIGH, CANCEL_LOSES_ONE_SEAT,
+            LIST_WRONG_PRICE, MY_BOOKINGS_ADDS_ONE, FIRST_PAGE_OVER_LIMIT);
 
     private final String title;
 
@@ -89,7 +108,13 @@ public enum Defect {
     public static Set<Defect> third() {
         EnumSet<Defect> rest = EnumSet.complementOf(EnumSet.copyOf(SEEDED));
         rest.removeAll(HELD_OUT);
+        rest.removeAll(FOURTH);
         return rest;
+    }
+
+    /** The fourth set, written down before the check compared seat counts and booking lists. */
+    public static Set<Defect> fourth() {
+        return EnumSet.copyOf(FOURTH);
     }
 
     /**
