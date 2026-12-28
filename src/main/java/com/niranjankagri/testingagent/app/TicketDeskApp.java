@@ -38,6 +38,8 @@ public final class TicketDeskApp implements AutoCloseable {
     public static final long SLOW_PAGE_MILLIS = 1500;
     /** The same page with {@link Defect#PAGE_OVER_LIMIT}: over the 3 s requirement. */
     public static final long TOO_SLOW_PAGE_MILLIS = 3500;
+    /** Every event page with {@link Defect#ALL_PAGES_OVER_LIMIT}. */
+    static final long ALL_SLOW_PAGE_MILLIS = 3300;
 
     private static final String SESSION_COOKIE = "td_session";
 
@@ -133,8 +135,8 @@ public final class TicketDeskApp implements AutoCloseable {
             }
             ctx.json(Map.of("token", newSession(c.username()), "displayName", name.get()));
         });
-        r.get("/api/events", ctx -> ctx.json(store.events()));
-        r.get("/api/events/{id}", ctx -> ctx.json(store.event(id(ctx, "id"))
+        r.get("/api/events", ctx -> ctx.json(store.events().stream().map(this::apiEvent).toList()));
+        r.get("/api/events/{id}", ctx -> ctx.json(store.event(id(ctx, "id")).map(this::apiEvent)
                 .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + ctx.pathParam("id")))));
         r.get("/api/bookings", ctx -> {
             String user = apiUser(ctx);
@@ -150,7 +152,8 @@ public final class TicketDeskApp implements AutoCloseable {
             // Hardened: only your own bookings exist for you. The defect returns anyone's.
             TicketStore.Booking b = store.booking(id(ctx, "id"))
                     .filter(x -> defects.contains(Defect.OTHERS_BOOKING_VISIBLE) || x.username().equals(user)
-                            || defects.contains(Defect.ONE_BOOKING_VISIBLE) && x.username().equals("bob"))
+                            || defects.contains(Defect.ONE_BOOKING_VISIBLE) && x.username().equals("bob")
+                            || defects.contains(Defect.LAST_BOOKING_VISIBLE) && x.id() == 3)
                     .orElseThrow(() -> new TicketStore.BookingException(404, "No booking " + ctx.pathParam("id")));
             ctx.json(b);
         });
@@ -159,6 +162,12 @@ public final class TicketDeskApp implements AutoCloseable {
             ctx.status(HttpStatus.CREATED).json(store.book(apiUser(ctx), req.eventId(), req.seats()));
         });
         r.delete("/api/bookings/{id}", ctx -> ctx.json(store.cancel(apiUser(ctx), id(ctx, "id"))));
+    }
+
+    /** An event as the API returns it. */
+    private TicketStore.Event apiEvent(TicketStore.Event e) {
+        return defects.contains(Defect.API_WRONG_PRICE) && e.id() == 2
+                ? new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() + 200, e.seatsTotal(), e.seatsLeft()) : e;
     }
 
     private void pages(io.javalin.config.RoutesConfig r) {
@@ -199,6 +208,10 @@ public final class TicketDeskApp implements AutoCloseable {
             if (id == 2 && defects.contains(Defect.OTHER_PAGE_OVER_LIMIT)
                     || id == 1 && defects.contains(Defect.FIRST_PAGE_OVER_LIMIT)) {
                 pause(TOO_SLOW_PAGE_MILLIS);
+            }
+            if (defects.contains(Defect.ALL_PAGES_OVER_LIMIT)) {
+                // The decoy already waited its own time
+                pause(ALL_SLOW_PAGE_MILLIS - (id == SLOW_EVENT ? SLOW_PAGE_MILLIS : 0));
             }
             TicketStore.Event e = store.event(id)
                     .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + id));

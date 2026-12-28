@@ -29,7 +29,7 @@ import java.util.stream.Stream;
 /**
  * Command line ({@code agent.cmd} / {@code agent.sh}):
  * <pre>
- *   run [goal|all] [--build defects|hardened|both|new|third|fourth|<one build>] [--model replay|ollama|record] [--channel mcp|local]
+ *   run [goal|all] [--build defects|hardened|both|new|third|fourth|fifth|<one build>] [--model replay|ollama|record] [--channel mcp|local]
  *   approvals &lt;run folder&gt;
  *   approve &lt;run folder&gt; &lt;id&gt; --by &lt;name&gt;
  *   reject &lt;run folder&gt; &lt;id&gt; --by &lt;name&gt; [--reason &lt;text&gt;]
@@ -88,6 +88,7 @@ public final class Cli {
             case "new" -> List.of(AgentRunner.Build.NEW_A, AgentRunner.Build.NEW_B);
             case "third" -> List.of(AgentRunner.Build.NEW_C, AgentRunner.Build.NEW_D);
             case "fourth" -> List.of(AgentRunner.Build.NEW_E, AgentRunner.Build.NEW_F);
+            case "fifth" -> List.of(AgentRunner.Build.NEW_G, AgentRunner.Build.NEW_H);
             default -> List.of(AgentRunner.Build.valueOf(buildArg.toUpperCase(Locale.ROOT)));
         };
 
@@ -176,7 +177,7 @@ public final class Cli {
     private static void help() {
         System.out.println("""
                 Bounded testing agent
-                  run [goal|all] [--build defects|hardened|both|new|third|fourth|<one build>] [--model replay|ollama|record] [--channel mcp|local]
+                  run [goal|all] [--build defects|hardened|both|new|third|fourth|fifth|<one build>] [--model replay|ollama|record] [--channel mcp|local]
                   approvals <run folder>
                   approve <run folder> <id> --by <name>
                   reject <run folder> <id> --by <name> [--reason <text>]

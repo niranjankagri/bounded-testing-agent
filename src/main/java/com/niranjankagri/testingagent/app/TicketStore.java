@@ -198,7 +198,8 @@ public final class TicketStore implements AutoCloseable {
         Event event = event(eventId).orElseThrow(() -> new BookingException(404, "No event " + eventId));
         // The seeded defect: compares with the seats the event started with instead of the seats left
         int available = defects.contains(Defect.OVERBOOKING) ? event.seatsTotal()
-                : defects.contains(Defect.OVERBOOK_BY_ONE) ? event.seatsLeft() + 1 : event.seatsLeft();
+                : defects.contains(Defect.OVERBOOK_BY_ONE) ? event.seatsLeft() + 1
+                : defects.contains(Defect.SOLD_OUT_TAKES_ONE) && event.seatsLeft() == 0 ? 1 : event.seatsLeft();
         if (seats > available) {
             throw new BookingException(409, "Only " + event.seatsLeft() + " seats left");
         }
@@ -299,7 +300,8 @@ public final class TicketStore implements AutoCloseable {
             if (!defects.contains(Defect.CANCEL_KEEPS_SEATS)) {
                 seats.setInt(1, defects.contains(Defect.CANCEL_RETURNS_ONE_SEAT) ? 1
                         : defects.contains(Defect.CANCEL_RETURNS_EXTRA_SEAT) ? booking.seats() + 1
-                        : defects.contains(Defect.CANCEL_LOSES_ONE_SEAT) ? booking.seats() - 1 : booking.seats());
+                        : defects.contains(Defect.CANCEL_LOSES_ONE_SEAT) ? booking.seats() - 1
+                        : defects.contains(Defect.CANCEL_RETURNS_DOUBLE) ? booking.seats() * 2 : booking.seats());
                 seats.setLong(2, booking.eventId());
                 seats.executeUpdate();
             }

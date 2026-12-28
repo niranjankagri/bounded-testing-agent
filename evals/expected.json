@@ -39,5 +39,15 @@
     "booking-rules": ["R3"],
     "price-display": ["R6"],
     "booking-privacy": []
+  },
+  "new_g": {
+    "booking-rules": ["R2"],
+    "price-display": ["R4"],
+    "booking-privacy": ["R5"]
+  },
+  "new_h": {
+    "booking-rules": ["R3"],
+    "price-display": ["R6"],
+    "booking-privacy": []
   }
 }
