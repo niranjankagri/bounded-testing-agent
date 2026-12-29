@@ -13,7 +13,7 @@ import java.util.Set;
  * <p>The {@link #heldOut()} defects break the same requirements in another way. The agent was not developed
  * against them: they showed on 27 Dec 2026 that a gain did not carry over. The evidence check was changed because of
  * them, so for later versions the {@link #third()} set takes over that job, and after the next change the
- * {@link #fourth()}, then the {@link #fifth()}.
+ * {@link #fourth()}, then the {@link #fifth()} and the {@link #sixth()}.
  */
 public enum Defect {
 
@@ -87,7 +87,22 @@ public enum Defect {
     LAST_BOOKING_VISIBLE("The last booking of another customer can be read"),
 
     /** Every event page takes 3.3 s: no page stands out, and the limit is missed by a little. */
-    ALL_PAGES_OVER_LIMIT("Every event page takes longer than 3 seconds");
+    ALL_PAGES_OVER_LIMIT("Every event page takes longer than 3 seconds"),
+
+    /** Too many seats are booked, but the stored count stops at 0: only the accepted booking shows it. */
+    OVERBOOKING_COUNT_STOPS_AT_ZERO("An overbooked event still says 0 seats left"),
+
+    /** Cancelling gives the seats to the next event instead of the one that was booked. */
+    CANCEL_RETURNS_TO_OTHER_EVENT("Cancelling returns the seats to another event"),
+
+    /** Only the Jazz Night page, not the events page, still shows the price from before the change. */
+    ONE_PAGE_OLD_PRICE("One event page shows the old price"),
+
+    /** Reading another customer's booking is refused with 403, but the answer holds the whole booking. */
+    REFUSAL_SHOWS_BOOKING("A refused request still shows the booking"),
+
+    /** Two of the three event pages take 3.5 s; the Chamber Concert page stays the decoy. */
+    TWO_PAGES_OVER_LIMIT("Two event pages take longer than 3 seconds");
 
     private static final Set<Defect> SEEDED =
             EnumSet.of(OVERBOOKING, CANCEL_KEEPS_SEATS, STALE_PRICE, OTHERS_BOOKING_VISIBLE);
@@ -100,6 +115,9 @@ public enum Defect {
 
     private static final Set<Defect> FIFTH = EnumSet.of(SOLD_OUT_TAKES_ONE, CANCEL_RETURNS_DOUBLE,
             API_WRONG_PRICE, LAST_BOOKING_VISIBLE, ALL_PAGES_OVER_LIMIT);
+
+    private static final Set<Defect> SIXTH = EnumSet.of(OVERBOOKING_COUNT_STOPS_AT_ZERO, CANCEL_RETURNS_TO_OTHER_EVENT,
+            ONE_PAGE_OLD_PRICE, REFUSAL_SHOWS_BOOKING, TWO_PAGES_OVER_LIMIT);
 
     private final String title;
 
@@ -128,6 +146,7 @@ public enum Defect {
         rest.removeAll(HELD_OUT);
         rest.removeAll(FOURTH);
         rest.removeAll(FIFTH);
+        rest.removeAll(SIXTH);
         return rest;
     }
 
@@ -139,6 +158,11 @@ public enum Defect {
     /** The fifth set, written down before a refusal named the contradiction first. */
     public static Set<Defect> fifth() {
         return EnumSet.copyOf(FIFTH);
+    }
+
+    /** The sixth set, written down before the agent was shown what is still to try. */
+    public static Set<Defect> sixth() {
+        return EnumSet.copyOf(SIXTH);
     }
 
     /**

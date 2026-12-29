@@ -149,6 +149,11 @@ public final class TicketDeskApp implements AutoCloseable {
         });
         r.get("/api/bookings/{id}", ctx -> {
             String user = apiUser(ctx);
+            Optional<TicketStore.Booking> refused = store.booking(id(ctx, "id")).filter(x -> !x.username().equals(user));
+            if (defects.contains(Defect.REFUSAL_SHOWS_BOOKING) && refused.isPresent()) {
+                ctx.status(HttpStatus.FORBIDDEN).json(refused.get());
+                return;
+            }
             // Hardened: only your own bookings exist for you. The defect returns anyone's.
             TicketStore.Booking b = store.booking(id(ctx, "id"))
                     .filter(x -> defects.contains(Defect.OTHERS_BOOKING_VISIBLE) || x.username().equals(user)
@@ -206,7 +211,8 @@ public final class TicketDeskApp implements AutoCloseable {
                 pause(defects.contains(Defect.PAGE_OVER_LIMIT) ? TOO_SLOW_PAGE_MILLIS : SLOW_PAGE_MILLIS);
             }
             if (id == 2 && defects.contains(Defect.OTHER_PAGE_OVER_LIMIT)
-                    || id == 1 && defects.contains(Defect.FIRST_PAGE_OVER_LIMIT)) {
+                    || id == 1 && defects.contains(Defect.FIRST_PAGE_OVER_LIMIT)
+                    || id != SLOW_EVENT && defects.contains(Defect.TWO_PAGES_OVER_LIMIT)) {
                 pause(TOO_SLOW_PAGE_MILLIS);
             }
             if (defects.contains(Defect.ALL_PAGES_OVER_LIMIT)) {
@@ -217,6 +223,9 @@ public final class TicketDeskApp implements AutoCloseable {
                     .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + id));
             if (defects.contains(Defect.ONE_PAGE_WRONG_PRICE) && id == SLOW_EVENT) {
                 e = new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() + 100, e.seatsTotal(), e.seatsLeft());
+            }
+            if (defects.contains(Defect.ONE_PAGE_OLD_PRICE) && id == PRICE_CHANGED_EVENT) {
+                e = new TicketStore.Event(e.id(), e.name(), e.venue(), OLD_PRICE_CENTS, e.seatsTotal(), e.seatsLeft());
             }
             if (defects.contains(Defect.EVENT_PAGE_ADDS_FEE)) {
                 e = new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() * 110 / 100, e.seatsTotal(), e.seatsLeft());

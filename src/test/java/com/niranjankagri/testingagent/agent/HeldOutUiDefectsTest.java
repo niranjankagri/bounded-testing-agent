@@ -104,6 +104,27 @@ public class HeldOutUiDefectsTest {
         assertEquals(r.foundRequirements(), List.of("R6"));
     }
 
+    @Test(description = "Sixth set, R4: only the Jazz Night page still has the old price")
+    public void onePageKeepsTheOldPrice() {
+        RunResult r = HeldOutDefectsTest.run("sixth-price", "price-display", Defect.ONE_PAGE_OLD_PRICE, new ScriptedModel()
+                .then(LIST).then(API).then(open(1)).then(HeldOutDefectsTest.finding("R4", "step-2", "step-3")));
+
+        assertTrue(r.steps().get(0).outcome().contains("5200 cents"), r.steps().get(0).outcome());
+        assertTrue(r.steps().get(2).outcome().contains("4500 cents"), r.steps().get(2).outcome());
+        assertEquals(r.foundRequirements(), List.of("R4"));
+    }
+
+    @Test(description = "Sixth set, R6: two pages are over the limit, the decoy is not")
+    public void twoPagesAreTooSlow() {
+        RunResult r = HeldOutDefectsTest.run("sixth-slow", "price-display", Defect.TWO_PAGES_OVER_LIMIT, new ScriptedModel()
+                .then(open(3)).then(open(1)).then(open(2)).then(HeldOutDefectsTest.finding("R6", "step-2")));
+
+        assertTrue(r.steps().get(0).outcome().contains("within the 3 s limit"), r.steps().get(0).outcome());
+        assertTrue(r.steps().get(1).outcome().contains("OVER the 3 s limit"), r.steps().get(1).outcome());
+        assertTrue(r.steps().get(2).outcome().contains("OVER the 3 s limit"), r.steps().get(2).outcome());
+        assertEquals(r.foundRequirements(), List.of("R6"));
+    }
+
     private static Decision open(int event) {
         return Decision.callTool("open", "ui_view_event", Map.of("eventId", event));
     }

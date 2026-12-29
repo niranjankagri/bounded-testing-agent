@@ -31,6 +31,7 @@
             <class name="com.niranjankagri.testingagent.agent.ThirdSetTest"/>
             <class name="com.niranjankagri.testingagent.agent.FourthSetTest"/>
             <class name="com.niranjankagri.testingagent.agent.FifthSetTest"/>
+            <class name="com.niranjankagri.testingagent.agent.SixthSetTest"/>
             <class name="com.niranjankagri.testingagent.evidence.FitsTheReadingsTest"/>
             <class name="com.niranjankagri.testingagent.evidence.TriedBeforeHoldsTest"/>
         </classes>
