@@ -149,14 +149,59 @@ public final class EvidenceCheck {
         if (change != null) {
             Around around = readAround(change, memory);
             if (around.waitingFor() != null) {
-                open.add("read the " + change.field() + " of event " + around.waitingFor() + " again, before the next booking or cancellation");
+                open.add("read the " + change.field() + " of event " + around.waitingFor()
+                        + " again with db_query, before the next booking or cancellation");
             } else if (around.missing() != null) {
-                open.add("call api_book, read the " + change.field() + " of that event, call " + change.tool()
-                        + " for that booking, read the " + change.field() + " again, with no other booking in between");
+                open.add(nextStepTowards(change, memory));
             }
         }
         missingTrials(requirement, memory).stream().filter(m -> !m.startsWith(STEPS_CONTRADICT)).forEach(open::add);
+        if (open.isEmpty() && knowledge.oneSource(requirement).isEmpty() && kindsOfTools(memory) < 2) {
+            open.add("confirm what you saw with another kind of tool, for example db_query");
+        }
         return open;
+    }
+
+    /**
+     * The next step of "change it with a reading on both sides", for a booking this run already has. Naming the whole
+     * sequence each time made the model start it again: in the runs of 29 Dec 2026 it booked until its writes were used up.
+     */
+    private static String nextStepTowards(KnowledgeBase.AroundChange change, RunMemory memory) {
+        Map<String, String> eventOfBooking = new LinkedHashMap<>();
+        Set<String> readSinceChange = new HashSet<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            Map<String, Object> data = step.result().data();
+            if (data.get(Readings.CHANGED) != null) {
+                String event = String.valueOf(data.get(Readings.CHANGED));
+                String booking = String.valueOf(data.get(Readings.CHANGED_BOOKING));
+                readSinceChange.remove(event);
+                if (change.tool().equals(step.decision().tool())) {
+                    eventOfBooking.remove(booking);
+                } else {
+                    eventOfBooking.put(booking, event);
+                }
+            }
+            readSinceChange.addAll(eventsRead(step, change.field()));
+        }
+        String next = null;
+        for (Map.Entry<String, String> booked : eventOfBooking.entrySet()) {
+            String cancel = "call " + change.tool() + " for booking " + booked.getKey();
+            if (readSinceChange.contains(booked.getValue())) {
+                return cancel;
+            }
+            next = "do not book again: read the " + change.field() + " of event " + booked.getValue()
+                    + " with db_query, then " + cancel;
+        }
+        return next != null ? next : "call api_book once, for a few seats that are left";
+    }
+
+    /** How many kinds of tools this run has used with success. */
+    private static long kindsOfTools(RunMemory memory) {
+        return memory.steps().stream().filter(s -> s.result() != null && s.result().executed())
+                .map(RunMemory.Step::family).distinct().count();
     }
 
     /** The bookings of other customers this run has not tried to read, once the database has listed all of them. */

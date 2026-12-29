@@ -147,6 +147,7 @@ public final class TicketDeskTools {
         if (r.status() < 300 && r.body() != null && r.body().hasNonNull("eventId")) {
             data.put(Readings.CHANGED, r.body().get("eventId").asString());
             data.put(Readings.CHANGED_SEATS, r.body().path("seats").asInt());
+            data.put(Readings.CHANGED_BOOKING, r.body().path("id").asString());
         }
         return http(request, r, data);
     }

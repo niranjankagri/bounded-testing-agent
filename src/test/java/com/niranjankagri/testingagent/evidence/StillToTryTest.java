@@ -27,21 +27,37 @@ public class StillToTryTest {
     private static final String TRIED = "everything was tried.";
     private static final Set<Defect> NONE = EnumSet.noneOf(Defect.class);
 
-    @Test(description = "R3: first the whole sequence, after the cancellation only the reading that is missing, then nothing")
+    @Test(description = "R3: one step at a time, for the booking the run has: book, read, cancel, read again, then nothing")
     public void theReadingAroundACancellation() {
         List<String> r3 = lines("cancel", "booking-rules", "R3", NONE, book(3, 3), SEATS, call("api_cancel", Map.of("bookingId", 4)), SEATS);
 
-        assertTrue(r3.get(0).startsWith("- R3: call api_book, read the seats left of that event, call api_cancel"), r3.get(0));
-        assertEquals(r3.get(2), r3.get(0));
-        assertEquals(r3.get(3), "- R3: read the seats left of event 3 again, before the next booking or cancellation");
+        assertEquals(r3.get(0), "- R3: call api_book once, for a few seats that are left");
+        assertEquals(r3.get(1), "- R3: do not book again: read the seats left of event 3 with db_query, then call api_cancel for booking 4");
+        assertEquals(r3.get(2), "- R3: call api_cancel for booking 4");
+        assertEquals(r3.get(3), "- R3: read the seats left of event 3 again with db_query, before the next booking or cancellation");
         assertTrue(r3.get(4).contains(TRIED), r3.get(4));
     }
 
-    @Test(description = "R3: cancelled without a reading before it, the sequence is asked for again")
+    @Test(description = "R3: cancelled without a reading before it, a new booking is asked for")
     public void aCancellationWithoutAReadingDoesNotCount() {
         List<String> r3 = lines("unread", "booking-rules", "R3", NONE, book(3, 3), call("api_cancel", Map.of("bookingId", 4)), SEATS);
 
         assertEquals(r3.get(3), r3.get(0));
+    }
+
+    @Test(description = "R3: with two bookings, the one whose event was read since is cancelled first")
+    public void theBookingThatWasReadIsNamed() {
+        List<String> r3 = lines("two", "booking-rules", "R3", NONE, book(3, 3), call("api_get_event", Map.of("eventId", 3)), book(2, 2));
+
+        assertEquals(r3.get(3), "- R3: call api_cancel for booking 4");
+    }
+
+    @Test(description = "R2: tried through the API only, a second kind of tool is asked for before the claim")
+    public void oneKindOfToolIsNotEnough() {
+        List<String> r2 = lines("one-kind", "booking-rules", "R2", NONE, call("api_list_events", Map.of()), book(3, 4), book(2, 7), SEATS);
+
+        assertEquals(r2.get(3), "- R2: confirm what you saw with another kind of tool, for example db_query");
+        assertTrue(r2.get(4).contains(TRIED), r2.get(4));
     }
 
     @Test(description = "R5: a list with LIMIT is not the list; then every booking by its id, then the user's own list")
@@ -87,7 +103,7 @@ public class StillToTryTest {
         assertEquals(r.foundRequirements(), List.of("R2"));
         String last = model.prompts().get(4).user();
         assertFalse(last.contains("- R2: everything"), last);
-        assertTrue(last.contains("- R3: call api_book"), last);
+        assertTrue(last.contains("- R3: call api_cancel for booking 4"), last);
     }
 
     /** The line of one requirement in each prompt of a run: before the first step, after it, after the second ... */

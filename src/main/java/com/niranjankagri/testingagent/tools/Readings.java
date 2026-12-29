@@ -26,6 +26,9 @@ public final class Readings {
     /** Key in {@link ToolResult#data()}: how many seats that call booked or cancelled, as the app answered. */
     public static final String CHANGED_SEATS = "changedSeats";
 
+    /** Key in {@link ToolResult#data()}: the id of the booking that call made or cancelled. */
+    public static final String CHANGED_BOOKING = "changedBooking";
+
     /** Key in {@link ToolResult#data()}: the ids of other customers' bookings that this call showed; absent for none. */
     public static final String OTHERS = "bookingsOfOthers";
 
