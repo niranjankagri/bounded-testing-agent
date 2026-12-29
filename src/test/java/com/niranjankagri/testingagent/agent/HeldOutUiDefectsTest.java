@@ -125,6 +125,26 @@ public class HeldOutUiDefectsTest {
         assertEquals(r.foundRequirements(), List.of("R6"));
     }
 
+    @Test(description = "Seventh set, R4: the events page has the prices of events 2 and 3 the wrong way round")
+    public void theListSwapsTwoPrices() {
+        RunResult r = HeldOutDefectsTest.run("seventh-price", "price-display", Defect.LIST_SWAPS_TWO_PRICES, new ScriptedModel()
+                .then(LIST).then(API).then(open(2)).then(HeldOutDefectsTest.finding("R4", "step-1", "step-2")));
+
+        assertTrue(r.steps().get(0).outcome().matches(".*id 2 [^\\]]*3800 cents.*id 3 [^\\]]*2500 cents.*"), r.steps().get(0).outcome());
+        assertTrue(r.steps().get(2).outcome().contains("2500 cents"), r.steps().get(2).outcome());
+        assertEquals(r.foundRequirements(), List.of("R4"));
+    }
+
+    @Test(description = "Seventh set, R6: the slow page takes 3.2 s, the others are fast")
+    public void theSlowPageIsJustOverTheLimit() {
+        RunResult r = HeldOutDefectsTest.run("seventh-slow", "price-display", Defect.SLOW_PAGE_JUST_OVER_LIMIT, new ScriptedModel()
+                .then(open(1)).then(open(3)).then(HeldOutDefectsTest.finding("R6", "step-2")));
+
+        assertTrue(r.steps().get(0).outcome().contains("within the 3 s limit"), r.steps().get(0).outcome());
+        assertTrue(r.steps().get(1).outcome().contains("OVER the 3 s limit"), r.steps().get(1).outcome());
+        assertEquals(r.foundRequirements(), List.of("R6"));
+    }
+
     private static Decision open(int event) {
         return Decision.callTool("open", "ui_view_event", Map.of("eventId", event));
     }

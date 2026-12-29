@@ -30,11 +30,11 @@ public final class AgentRunner {
 
     /**
      * Which app the agent tests: every seeded defect on, or none. NEW_A and NEW_B hold the second set of defects,
-     * NEW_C and NEW_D the third, NEW_E and NEW_F the fourth, NEW_G and NEW_H the fifth, NEW_I and NEW_J the sixth ({@link Defect}), each split so that each
+     * NEW_C and NEW_D the third, NEW_E and NEW_F the fourth, NEW_G and NEW_H the fifth, NEW_I and NEW_J the sixth, NEW_K and NEW_L the seventh ({@link Defect}), each split so that each
      * build also has requirements that hold: a false finding shows there.
      */
     public enum Build {
-        DEFECTS, HARDENED, NEW_A, NEW_B, NEW_C, NEW_D, NEW_E, NEW_F, NEW_G, NEW_H, NEW_I, NEW_J;
+        DEFECTS, HARDENED, NEW_A, NEW_B, NEW_C, NEW_D, NEW_E, NEW_F, NEW_G, NEW_H, NEW_I, NEW_J, NEW_K, NEW_L;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
@@ -55,6 +55,9 @@ public final class AgentRunner {
                 case NEW_I -> EnumSet.of(Defect.OVERBOOKING_COUNT_STOPS_AT_ZERO, Defect.ONE_PAGE_OLD_PRICE,
                         Defect.REFUSAL_SHOWS_BOOKING);
                 case NEW_J -> EnumSet.of(Defect.CANCEL_RETURNS_TO_OTHER_EVENT, Defect.TWO_PAGES_OVER_LIMIT);
+                case NEW_K -> EnumSet.of(Defect.DOUBLE_THE_SEATS_LEFT_ACCEPTED, Defect.LIST_SWAPS_TWO_PRICES,
+                        Defect.EMPTY_LIST_SHOWS_ALL);
+                case NEW_L -> EnumSet.of(Defect.CANCEL_RETURNS_HALF, Defect.SLOW_PAGE_JUST_OVER_LIMIT);
             };
         }
     }

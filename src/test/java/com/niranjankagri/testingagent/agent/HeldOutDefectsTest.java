@@ -71,6 +71,9 @@ public class HeldOutDefectsTest {
         assertEquals(Defect.fifth().size(), 5);
         assertTrue(Defect.fifth().stream().noneMatch(d -> Defect.seeded().contains(d) || Defect.heldOut().contains(d)
                 || Defect.third().contains(d) || Defect.fourth().contains(d)));
+        assertEquals(Defect.seventh().size(), 5);
+        assertTrue(Defect.seventh().stream().noneMatch(d -> Defect.seeded().contains(d) || Defect.heldOut().contains(d)
+                || Defect.third().contains(d) || Defect.fourth().contains(d) || Defect.fifth().contains(d) || Defect.sixth().contains(d)));
         assertEquals(Defect.sixth().size(), 5);
         assertTrue(Defect.sixth().stream().noneMatch(d -> Defect.seeded().contains(d) || Defect.heldOut().contains(d)
                 || Defect.third().contains(d) || Defect.fourth().contains(d) || Defect.fifth().contains(d)));
