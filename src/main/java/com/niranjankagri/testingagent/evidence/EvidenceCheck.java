@@ -7,6 +7,7 @@ import com.niranjankagri.testingagent.tools.Readings;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -288,10 +289,27 @@ public final class EvidenceCheck {
         if (refused) {
             return null;
         }
-        return trial.overSeats() != null
-                ? "call api_book with more than " + trial.overSeats() + " seats for an event that has at least that many left"
-                : "read the seats left of an event, then call api_book with more than that"
-                + (perBooking == null ? "" : ", but at most " + perBooking);
+        return bookingToTry(trial, perBooking, left);
+    }
+
+    /**
+     * The booking only this rule could refuse, with its numbers once the run has read the seats of a fitting event. Told
+     * only to "read the seats left of an event, then book more", a model that had read them read them again until it was
+     * stopped (runs of 29 Dec 2026). What the app should answer is not said.
+     */
+    private static String bookingToTry(KnowledgeBase.Trial trial, Integer perBooking, Map<String, Long> left) {
+        boolean overLimit = trial.overSeats() != null;
+        // Fewest seats first, then the id: the text must not depend on the order of a hash map
+        return left.entrySet().stream()
+                .filter(e -> overLimit ? e.getValue() > trial.overSeats() : perBooking == null || e.getValue() < perBooking)
+                .min(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(e -> "call " + trial.tool() + " with "
+                        + (overLimit ? trial.overSeats() + 1 : Math.max(1, e.getValue() + 1)) + " seats for event " + e.getKey()
+                        + ", which has " + e.getValue() + " left")
+                .orElse(overLimit
+                        ? "call api_book with more than " + trial.overSeats() + " seats for an event that has at least that many left"
+                        : "read the seats left of an event, then call api_book with more than that"
+                        + (perBooking == null ? "" : ", but at most " + perBooking));
     }
 
     /** The limit per booking the approved knowledge gives for a goal requirement, or {@code null}. */
@@ -584,21 +602,29 @@ public final class EvidenceCheck {
                     + "); cite at least one";
         }
         if (families.size() < 2) {
-            return "all evidence comes from one source (" + families + "); " + otherSources(families, memory);
+            return "all evidence comes from one source (" + families + "); " + otherSources(requirement, families, memory);
         }
         return null;
     }
 
-    /** Points at executed steps from other kinds of tool the run already has, or says to make one. */
-    private static String otherSources(Set<ToolSpec.Family> used, RunMemory memory) {
-        List<String> others = memory.steps().stream()
+    /**
+     * Points at executed steps from other kinds of tool the run already has, or says to make one. The calls the approved
+     * knowledge names for this requirement come first, the latest before the others: a list of the five oldest steps left
+     * out the cancellation itself, and a model that had seen the seats not come back never got its finding accepted.
+     */
+    private String otherSources(String requirement, Set<ToolSpec.Family> used, RunMemory memory) {
+        Set<String> about = knowledge.trials(requirement).stream().map(KnowledgeBase.Trial::tool).collect(Collectors.toSet());
+        knowledge.aroundChange(requirement).ifPresent(change -> about.add(change.tool()));
+        String others = memory.steps().stream()
                 .filter(s -> s.result() != null && s.result().executed() && s.family() != null
                         && !used.contains(s.family()))
-                .map(s -> s.id() + " (" + s.family() + ")")
+                .sorted(Comparator.comparing((RunMemory.Step s) -> !about.contains(s.decision().tool()))
+                        .thenComparing(RunMemory.Step::number, Comparator.reverseOrder()))
                 .limit(5)
-                .toList();
+                .map(s -> s.id() + " (" + s.family() + ", " + s.decision().tool() + ")")
+                .collect(Collectors.joining(", "));
         return others.isEmpty()
                 ? "confirm it with a call to another kind of tool"
-                : "steps from another kind of tool you already have: " + String.join(", ", others);
+                : "cite one of these steps from another kind of tool as well, if it shows it: " + others;
     }
 }

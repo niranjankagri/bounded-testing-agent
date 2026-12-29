@@ -60,6 +60,31 @@ public class StillToTryTest {
         assertTrue(r2.get(4).contains(TRIED), r2.get(4));
     }
 
+    @Test(description = "R2: once the seats are read, the booking is named with its event and its number of seats")
+    public void theBookingToTryIsNamed() {
+        List<String> r2 = lines("named", "booking-rules", "R2", NONE, call("api_list_events", Map.of()), book(3, 4), book(2, 7));
+
+        assertTrue(r2.get(0).startsWith("- R2: read the seats left of an event, then call api_book with more than that"), r2.get(0));
+        assertEquals(r2.get(1), "- R2: call api_book with 4 seats for event 3, which has 3 left; "
+                + "call api_book with 7 seats for event 1, which has 38 left");
+        assertEquals(r2.get(2), "- R2: call api_book with 7 seats for event 1, which has 38 left");
+        assertTrue(r2.get(3).contains("another kind of tool"), r2.get(3));
+    }
+
+    @Test(description = "R3: a finding from the database alone is pointed to the cancellation, however late it came")
+    public void theRefusalNamesTheCancellation() {
+        ScriptedModel model = new ScriptedModel().then(call("api_list_events", Map.of())).then(call("api_get_event", Map.of("eventId", 1)))
+                .then(call("api_get_event", Map.of("eventId", 2))).then(call("api_get_event", Map.of("eventId", 3)))
+                .then(book(3, 3)).then(SEATS).then(call("api_cancel", Map.of("bookingId", 4))).then(SEATS)
+                .then(Decision.report("seen", new Decision.Finding("Not back", "R3", "high", "seen", List.of("step-6", "step-8"))))
+                .then(Decision.report("seen", new Decision.Finding("Not back", "R3", "high", "seen", List.of("step-6", "step-7", "step-8"))))
+                .then(Decision.ask("stop here"));
+        RunResult r = run("late-cancel", "booking-rules", EnumSet.of(Defect.CANCEL_KEEPS_SEATS), model);
+
+        assertTrue(r.rejectedFindings().get(0).contains("if it shows it: step-7 (API, api_cancel), "), r.rejectedFindings().toString());
+        assertEquals(r.foundRequirements(), List.of("R3"));
+    }
+
     @Test(description = "R5: a list with LIMIT is not the list; then every booking by its id, then the user's own list")
     public void everyBookingOfTheOthers() {
         List<String> r5 = lines("privacy", "booking-privacy", "R5", NONE,

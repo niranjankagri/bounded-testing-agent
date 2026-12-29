@@ -54,7 +54,7 @@ public class TriedBeforeHoldsTest {
         seats(3, 3);
         seats(2, 60);
         book(3, 4, false);
-        assertEquals(holds("R2"), NO_LIMIT_TRIAL);
+        assertEquals(holds("R2"), "not every part of it was tried: call api_book with 7 seats for event 2, which has 60 left");
 
         book(2, 7, false);
         assertNull(holds("R2"));
@@ -81,7 +81,7 @@ public class TriedBeforeHoldsTest {
         book(2, 7, false);
 
         assertEquals(holds("R2"), "not every part of it was tried: "
-                + "read the seats left of an event, then call api_book with more than that, but at most 6");
+                + "call api_book with 4 seats for event 3, which has 3 left");
     }
 
     @Test(description = "After a booking the seats left are unknown until they are read again")

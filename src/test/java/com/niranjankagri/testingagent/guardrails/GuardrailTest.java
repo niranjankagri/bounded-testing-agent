@@ -318,7 +318,7 @@ public class GuardrailTest {
                 .then(Decision.finish("done")));
         String why = r.steps().get(3).outcome();
         assertContains(why, "one source ([API])");
-        assertContains(why, "steps from another kind of tool you already have: step-1 (DATABASE)");
+        assertContains(why, "cite one of these steps from another kind of tool as well, if it shows it: step-1 (DATABASE, db_query)");
     }
 
     @Test(description = "A requirement is settled once: no finding after it holds, no second 'holds', no 'holds' after a finding")
