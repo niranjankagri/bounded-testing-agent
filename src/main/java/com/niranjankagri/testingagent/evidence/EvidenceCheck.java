@@ -127,14 +127,62 @@ public final class EvidenceCheck {
 
     /** What the run has not tried yet before it may say that this requirement holds, or {@code null}. */
     private String notTried(String requirement, RunMemory memory) {
-        List<String> missing = new ArrayList<>();
-        for (KnowledgeBase.Trial trial : knowledge.trials(requirement)) {
-            String problem = trial.refused() ? bookingNotRefused(trial, memory) : notCalled(trial, memory);
-            if (problem != null) {
-                missing.add(problem);
+        List<String> missing = missingTrials(requirement, memory);
+        return missing.isEmpty() ? null : "not every part of it was tried: " + String.join("; ", missing);
+    }
+
+    private List<String> missingTrials(String requirement, RunMemory memory) {
+        return knowledge.trials(requirement).stream()
+                .map(trial -> trial.refused() ? bookingNotRefused(trial, memory)
+                        : trial.everyOther() ? othersNotCalled(trial, memory) : notCalled(trial, memory))
+                .filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * What this run still has to do before the requirement can be settled either way, from the approved knowledge; empty
+     * when everything was tried. It never says what a step showed: a booking that should have been refused and was not
+     * counts as tried, without a word, because noticing it is the model's job.
+     */
+    public List<String> stillToTry(String requirement, RunMemory memory) {
+        List<String> open = new ArrayList<>();
+        KnowledgeBase.AroundChange change = knowledge.aroundChange(requirement).orElse(null);
+        if (change != null) {
+            Around around = readAround(change, memory);
+            if (around.waitingFor() != null) {
+                open.add("read the " + change.field() + " of event " + around.waitingFor() + " again, before the next booking or cancellation");
+            } else if (around.missing() != null) {
+                open.add("call api_book, read the " + change.field() + " of that event, call " + change.tool()
+                        + " for that booking, read the " + change.field() + " again, with no other booking in between");
             }
         }
-        return missing.isEmpty() ? null : "not every part of it was tried: " + String.join("; ", missing);
+        missingTrials(requirement, memory).stream().filter(m -> !m.startsWith(STEPS_CONTRADICT)).forEach(open::add);
+        return open;
+    }
+
+    /** The bookings of other customers this run has not tried to read, once the database has listed all of them. */
+    private static String othersNotCalled(KnowledgeBase.Trial trial, RunMemory memory) {
+        Set<String> others = null;
+        Set<String> called = new HashSet<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            if (step.result().data().get(Readings.LISTED) instanceof List<?> listed) {
+                others = new TreeSet<>();
+                for (Object id : listed) {
+                    others.add(String.valueOf(id));
+                }
+            }
+            if (trial.tool().equals(step.decision().tool())) {
+                called.add(String.valueOf(step.decision().arguments().get("bookingId")));
+            }
+        }
+        if (others == null) {
+            return "list the id and username of all bookings with one db_query without LIMIT, then call " + trial.tool()
+                    + " for every one of another customer";
+        }
+        others.removeAll(called);
+        return others.isEmpty() ? null : "call " + trial.tool() + " for booking " + String.join(", ", others);
     }
 
     private static String notCalled(KnowledgeBase.Trial trial, RunMemory memory) {
@@ -255,10 +303,21 @@ public final class EvidenceCheck {
      * All steps of the run count, cited or not. When every change lacks a reading, the last one is described.
      */
     private String notReadAround(String requirement, RunMemory memory) {
-        KnowledgeBase.AroundChange rule = knowledge.aroundChange(requirement).orElse(null);
-        if (rule == null) {
-            return null;
-        }
+        String missing = knowledge.aroundChange(requirement).map(rule -> readAround(rule, memory).missing()).orElse(null);
+        return missing == null ? null : missing + "; read it between the booking and "
+                + knowledge.aroundChange(requirement).orElseThrow().tool() + ", and again after";
+    }
+
+    /**
+     * Whether a change was read on both sides.
+     *
+     * @param missing    what is missing, or {@code null}
+     * @param waitingFor the event of a change that only lacks the reading after it, or {@code null}
+     */
+    private record Around(String missing, String waitingFor) {
+    }
+
+    private static Around readAround(KnowledgeBase.AroundChange rule, RunMemory memory) {
         String missing = "no " + rule.tool() + " has succeeded in this run";
         // Per event: was the value read since its last change, and the change still waiting for a reading after it
         Set<String> readSinceChange = new HashSet<>();
@@ -282,12 +341,12 @@ public final class EvidenceCheck {
             }
             for (String event : eventsRead(step, rule.field())) {
                 if (waiting.contains(event)) {
-                    return null;
+                    return new Around(null, null);
                 }
                 readSinceChange.add(event);
             }
         }
-        return missing + "; read it between the booking and " + rule.tool() + ", and again after";
+        return new Around(missing, waiting.stream().sorted().findFirst().orElse(null));
     }
 
     /** One change with the value read on both sides: what it should have added and what it did. */

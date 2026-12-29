@@ -96,6 +96,7 @@ public class FitsTheReadingsTest {
     @Test(description = "R5: a shown booking refuses 'holds'; without one 'broken' is refused")
     public void othersBookings() {
         read(3, 3);
+        add("db_query", ToolSpec.Family.DATABASE, Map.of(Readings.LISTED, List.of()));
         add("api_get_booking", ToolSpec.Family.API, Map.of("status", 404));
         add("api_my_bookings", ToolSpec.Family.API, Map.of("status", 200));
         assertNull(holds("R5"));
@@ -103,7 +104,7 @@ public class FitsTheReadingsTest {
 
         add("api_my_bookings", ToolSpec.Family.API, Map.of(Readings.OTHERS, List.of("2")));
         assertNull(broken("R5"));
-        assertEquals(holds("R5"), "your own steps contradict it: step-4 (api_my_bookings) showed another customer's booking, id [2]");
+        assertEquals(holds("R5"), "your own steps contradict it: step-5 (api_my_bookings) showed another customer's booking, id [2]");
     }
 
     @Test(description = "The contradiction is named first, also when the claim cites one kind of tool only")

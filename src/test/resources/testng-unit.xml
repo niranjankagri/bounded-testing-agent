@@ -34,6 +34,7 @@
             <class name="com.niranjankagri.testingagent.agent.SixthSetTest"/>
             <class name="com.niranjankagri.testingagent.evidence.FitsTheReadingsTest"/>
             <class name="com.niranjankagri.testingagent.evidence.TriedBeforeHoldsTest"/>
+            <class name="com.niranjankagri.testingagent.evidence.StillToTryTest"/>
         </classes>
     </test>
 </suite>

@@ -41,7 +41,7 @@ when no other rule could have refused it, so the seats left must have been read 
 - R2: api_book refused over 6 seats. For an event with at least that many left, or the seats left could be the reason.
 - R4: ui_view_events called. The events page shows a price for every event.
 - R4: ui_view_event called for every event. Each event page shows the price again.
-- R5: api_get_booking called. One way to another customer's booking is its id.
+- R5: api_get_booking called for every other customer's booking. One way to such a booking is its id; the database lists them.
 - R5: api_my_bookings called. The other way is the list.
 - R6: ui_view_event called for every event. Every page has to be fast, not most of them.
 

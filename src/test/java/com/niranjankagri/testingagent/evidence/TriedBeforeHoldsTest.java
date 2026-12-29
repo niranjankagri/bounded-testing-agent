@@ -108,9 +108,16 @@ public class TriedBeforeHoldsTest {
         assertNull(check.problem(new Decision.Finding("7 seats", "R2", "high", "seen", List.of("step-1", "step-4")), memory));
     }
 
-    @Test(description = "R5: both ways to another customer's booking")
+    @Test(description = "R5: every booking of another customer by its id, and the user's own list")
     public void bothWaysToABooking() {
         seats(3, 3);
+        call("api_get_booking", ToolSpec.Family.API, Map.of("bookingId", 2), Map.of("status", 404));
+        assertEquals(holds("R5"), "not every part of it was tried: list the id and username of all bookings with one db_query "
+                + "without LIMIT, then call api_get_booking for every one of another customer; call api_my_bookings");
+
+        call("db_query", ToolSpec.Family.DATABASE, Map.of(), Map.of(Readings.LISTED, List.of("1", "2")));
+        assertEquals(holds("R5"), "not every part of it was tried: call api_get_booking for booking 1; call api_my_bookings");
+
         call("api_get_booking", ToolSpec.Family.API, Map.of("bookingId", 1), Map.of("status", 404));
         assertEquals(holds("R5"), "not every part of it was tried: call api_my_bookings");
 
