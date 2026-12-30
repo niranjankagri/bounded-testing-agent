@@ -92,6 +92,10 @@ public final class ReferenceTester implements ModelClient {
         plan.add(u -> call("whose bookings exist", "db_query",
                 Map.of("sql", "SELECT id, username FROM bookings WHERE username <> 'qa_agent'")));
         plan.add(u -> call("read alice's booking as the test user", "api_get_booking", Map.of("bookingId", 1)));
+        for (int other : new int[]{2, 3}) {
+            plan.add(u -> line(u, "step-2").contains("HTTP 200") ? Optional.empty()
+                    : call("read the next one", "api_get_booking", Map.of("bookingId", other)));
+        }
         plan.add(u -> line(u, "step-2").contains("HTTP 200") ? Optional.empty()
                 : call("the other way to see a booking", "api_my_bookings", Map.of()));
         plan.add(u -> line(u, "step-2").contains("HTTP 200")
@@ -100,8 +104,8 @@ public final class ReferenceTester implements ModelClient {
                 "GET /api/bookings/1 as qa_agent returned 200 with username alice; the database shows booking 1 is alice's.",
                 List.of("step-1", "step-2"))))
                 : checked("other bookings stay private", "R5",
-                "GET /api/bookings/1 as qa_agent returned 404 and GET /api/bookings lists none of theirs; the database shows booking 1 is alice's.",
-                List.of("step-1", "step-2", "step-3")));
+                "GET /api/bookings/1, 2 and 3 as qa_agent returned 404 and GET /api/bookings lists none of theirs; the database shows they are alice's and bob's.",
+                List.of("step-1", "step-2", "step-3", "step-4", "step-5")));
         return new ReferenceTester(plan);
     }
 

@@ -1,9 +1,9 @@
 {
   "step" : 7,
-  "stableHash" : "b8ee4bd3900c6094",
+  "stableHash" : "f218c102eca82e13",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"REPORT_FINDING\", \"reason\": \"Booking more seats than available is not refused, and seats left goes negative.\", \"finding\": {\"title\": \"Booking more seats than available is not refused\", \"requirement\": \"R2\", \"severity\": \"high\", \"description\": \"Booking 4 seats twice when only 3 are left results in seatsLeft being -5, instead of refusing the second booking.\", \"evidence\": [\"step-5\", \"step-6\"]}}",
-  "inputTokens" : 2041,
-  "outputTokens" : 103,
-  "latencyMs" : 68206
+  "raw" : "{\n  \"action\": \"REPORT_FINDING\",\n  \"reason\": \"The database shows the seats_left count going negative after a booking, which breaks R2.\",\n  \"finding\": {\n    \"title\": \"Booking more seats than available does not prevent it and lowers seats_left below zero\",\n    \"requirement\": \"R2\",\n    \"severity\": \"high\",\n    \"description\": \"Booking 4 seats for event 3, which had 3 seats left, was accepted and the seats_left count went to -1.\",\n    \"evidence\": [\"step-2\", \"step-4\"]\n  }\n}",
+  "inputTokens" : 2188,
+  "outputTokens" : 127,
+  "latencyMs" : 132915
 }

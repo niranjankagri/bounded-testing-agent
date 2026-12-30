@@ -7,6 +7,7 @@ import com.niranjankagri.testingagent.tools.Readings;
 import com.niranjankagri.testingagent.tools.ToolSpec;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -51,10 +52,12 @@ import java.util.stream.Stream;
  *       read 3 and still reported that they had not come back;</li>
  *   <li>a claim about others' bookings (R5) must fit what the API showed: a model listed another customer's booking
  *       and still called the requirement met.</li>
+ *   <li>a claim that a booking limit (R2) is broken needs a booking that was accepted over it: on 29 Dec 2026 a model saw
+ *       both bookings refused, compared the two error messages and reported the requirement as broken.</li>
  * </ol>
  * When a claim that a requirement <em>holds</em> is wrong and badly cited, the refusal names what is wrong. It used to
  * ask for a second kind of tool first; a model then cited one, or ran out of steps, and never looked at the numbers.
- * The fifth rule and the last two find the difference in code, so a defect reported after such a refusal is not one the
+ * The fifth rule and the last three find the difference in code, so a defect reported after such a refusal is not one the
  * model noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
  * check whether the observations mean what the model says they mean: that is what the person approving the bug report is for, and what the scorecard measures against expected results.
  */
@@ -87,6 +90,9 @@ public final class EvidenceCheck {
         }
         if (problem == null) {
             problem = neverShown(finding.requirement(), memory);
+        }
+        if (problem == null) {
+            problem = noneOverLimit(finding.requirement(), memory);
         }
         return problem != null ? problem : withinLimit(finding.requirement(), memory);
     }
@@ -127,14 +133,107 @@ public final class EvidenceCheck {
 
     /** What the run has not tried yet before it may say that this requirement holds, or {@code null}. */
     private String notTried(String requirement, RunMemory memory) {
-        List<String> missing = new ArrayList<>();
-        for (KnowledgeBase.Trial trial : knowledge.trials(requirement)) {
-            String problem = trial.refused() ? bookingNotRefused(trial, memory) : notCalled(trial, memory);
-            if (problem != null) {
-                missing.add(problem);
+        List<String> missing = missingTrials(requirement, memory);
+        return missing.isEmpty() ? null : "not every part of it was tried: " + String.join("; ", missing);
+    }
+
+    private List<String> missingTrials(String requirement, RunMemory memory) {
+        return knowledge.trials(requirement).stream()
+                .map(trial -> trial.refused() ? bookingNotRefused(trial, memory)
+                        : trial.everyOther() ? othersNotCalled(trial, memory) : notCalled(trial, memory))
+                .filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * What this run still has to do before the requirement can be settled either way, from the approved knowledge; empty
+     * when everything was tried. It never says what a step showed: a booking that should have been refused and was not
+     * counts as tried, without a word, because noticing it is the model's job.
+     */
+    public List<String> stillToTry(String requirement, RunMemory memory) {
+        List<String> open = new ArrayList<>();
+        KnowledgeBase.AroundChange change = knowledge.aroundChange(requirement).orElse(null);
+        if (change != null) {
+            Around around = readAround(change, memory);
+            if (around.waitingFor() != null) {
+                open.add("read the " + change.field() + " of event " + around.waitingFor()
+                        + " again with db_query, before the next booking or cancellation");
+            } else if (around.missing() != null) {
+                open.add(nextStepTowards(change, memory));
             }
         }
-        return missing.isEmpty() ? null : "not every part of it was tried: " + String.join("; ", missing);
+        missingTrials(requirement, memory).stream().filter(m -> !m.startsWith(STEPS_CONTRADICT)).forEach(open::add);
+        if (open.isEmpty() && knowledge.oneSource(requirement).isEmpty() && kindsOfTools(memory) < 2) {
+            open.add("confirm what you saw with another kind of tool, for example db_query");
+        }
+        return open;
+    }
+
+    /**
+     * The next step of "change it with a reading on both sides", for a booking this run already has. Naming the whole
+     * sequence each time made the model start it again: in the runs of 29 Dec 2026 it booked until its writes were used up.
+     */
+    private static String nextStepTowards(KnowledgeBase.AroundChange change, RunMemory memory) {
+        Map<String, String> eventOfBooking = new LinkedHashMap<>();
+        Set<String> readSinceChange = new HashSet<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            Map<String, Object> data = step.result().data();
+            if (data.get(Readings.CHANGED) != null) {
+                String event = String.valueOf(data.get(Readings.CHANGED));
+                String booking = String.valueOf(data.get(Readings.CHANGED_BOOKING));
+                readSinceChange.remove(event);
+                if (change.tool().equals(step.decision().tool())) {
+                    eventOfBooking.remove(booking);
+                } else {
+                    eventOfBooking.put(booking, event);
+                }
+            }
+            readSinceChange.addAll(eventsRead(step, change.field()));
+        }
+        String next = null;
+        for (Map.Entry<String, String> booked : eventOfBooking.entrySet()) {
+            String cancel = "call " + change.tool() + " for booking " + booked.getKey();
+            if (readSinceChange.contains(booked.getValue())) {
+                return cancel;
+            }
+            next = "do not book again: read the " + change.field() + " of event " + booked.getValue()
+                    + " with db_query, then " + cancel;
+        }
+        return next != null ? next : "call api_book once, for a few seats that are left";
+    }
+
+    /** How many kinds of tools this run has used with success. */
+    private static long kindsOfTools(RunMemory memory) {
+        return memory.steps().stream().filter(s -> s.result() != null && s.result().executed())
+                .map(RunMemory.Step::family).distinct().count();
+    }
+
+    /** The bookings of other customers this run has not tried to read, once the database has listed all of them. */
+    private static String othersNotCalled(KnowledgeBase.Trial trial, RunMemory memory) {
+        Set<String> others = null;
+        Set<String> called = new HashSet<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            if (step.result().data().get(Readings.LISTED) instanceof List<?> listed) {
+                others = new TreeSet<>();
+                for (Object id : listed) {
+                    others.add(String.valueOf(id));
+                }
+            }
+            if (trial.tool().equals(step.decision().tool())) {
+                called.add(String.valueOf(step.decision().arguments().get("bookingId")));
+            }
+        }
+        if (others == null) {
+            return "list the id and username of all bookings with one db_query without LIMIT, then call " + trial.tool()
+                    + " for every one of another customer";
+        }
+        others.removeAll(called);
+        return others.isEmpty() ? null : "call " + trial.tool() + " for booking " + String.join(", ", others);
     }
 
     private static String notCalled(KnowledgeBase.Trial trial, RunMemory memory) {
@@ -195,10 +294,27 @@ public final class EvidenceCheck {
         if (refused) {
             return null;
         }
-        return trial.overSeats() != null
-                ? "call api_book with more than " + trial.overSeats() + " seats for an event that has at least that many left"
-                : "read the seats left of an event, then call api_book with more than that"
-                + (perBooking == null ? "" : ", but at most " + perBooking);
+        return bookingToTry(trial, perBooking, left);
+    }
+
+    /**
+     * The booking only this rule could refuse, with its numbers once the run has read the seats of a fitting event. Told
+     * only to "read the seats left of an event, then book more", a model that had read them read them again until it was
+     * stopped (runs of 29 Dec 2026). What the app should answer is not said.
+     */
+    private static String bookingToTry(KnowledgeBase.Trial trial, Integer perBooking, Map<String, Long> left) {
+        boolean overLimit = trial.overSeats() != null;
+        // Fewest seats first, then the id: the text must not depend on the order of a hash map
+        return left.entrySet().stream()
+                .filter(e -> overLimit ? e.getValue() > trial.overSeats() : perBooking == null || e.getValue() < perBooking)
+                .min(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(e -> "call " + trial.tool() + " with "
+                        + (overLimit ? trial.overSeats() + 1 : Math.max(1, e.getValue() + 1)) + " seats for event " + e.getKey()
+                        + ", which has " + e.getValue() + " left")
+                .orElse(overLimit
+                        ? "call api_book with more than " + trial.overSeats() + " seats for an event that has at least that many left"
+                        : "read the seats left of an event, then call api_book with more than that"
+                        + (perBooking == null ? "" : ", but at most " + perBooking));
     }
 
     /** The limit per booking the approved knowledge gives for a goal requirement, or {@code null}. */
@@ -255,10 +371,21 @@ public final class EvidenceCheck {
      * All steps of the run count, cited or not. When every change lacks a reading, the last one is described.
      */
     private String notReadAround(String requirement, RunMemory memory) {
-        KnowledgeBase.AroundChange rule = knowledge.aroundChange(requirement).orElse(null);
-        if (rule == null) {
-            return null;
-        }
+        String missing = knowledge.aroundChange(requirement).map(rule -> readAround(rule, memory).missing()).orElse(null);
+        return missing == null ? null : missing + "; read it between the booking and "
+                + knowledge.aroundChange(requirement).orElseThrow().tool() + ", and again after";
+    }
+
+    /**
+     * Whether a change was read on both sides.
+     *
+     * @param missing    what is missing, or {@code null}
+     * @param waitingFor the event of a change that only lacks the reading after it, or {@code null}
+     */
+    private record Around(String missing, String waitingFor) {
+    }
+
+    private static Around readAround(KnowledgeBase.AroundChange rule, RunMemory memory) {
         String missing = "no " + rule.tool() + " has succeeded in this run";
         // Per event: was the value read since its last change, and the change still waiting for a reading after it
         Set<String> readSinceChange = new HashSet<>();
@@ -282,12 +409,12 @@ public final class EvidenceCheck {
             }
             for (String event : eventsRead(step, rule.field())) {
                 if (waiting.contains(event)) {
-                    return null;
+                    return new Around(null, null);
                 }
                 readSinceChange.add(event);
             }
         }
-        return missing + "; read it between the booking and " + rule.tool() + ", and again after";
+        return new Around(missing, waiting.stream().sorted().findFirst().orElse(null));
     }
 
     /** One change with the value read on both sides: what it should have added and what it did. */
@@ -351,6 +478,52 @@ public final class EvidenceCheck {
         Set<String> tools = knowledge.neverShown(requirement);
         return tools.isEmpty() || shown(requirement, memory) != null ? null
                 : "no " + String.join(" or ", tools) + " answer in this run shows another customer's booking";
+    }
+
+    /**
+     * Why "too many seats can be booked" is not proved: every booking this run got was within the limits. {@code null} when
+     * one was over a limit, when a count went below zero, and when the seats left before a booking are not known: then
+     * the run may have seen something this check cannot judge.
+     */
+    private String noneOverLimit(String requirement, RunMemory memory) {
+        List<KnowledgeBase.Trial> limits = knowledge.trials(requirement).stream().filter(KnowledgeBase.Trial::refused).toList();
+        if (limits.isEmpty()) {
+            return null;
+        }
+        Integer perBooking = perBookingLimit();
+        Map<String, Long> left = new HashMap<>();
+        List<String> refused = new ArrayList<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            Object changed = step.result().data().get(Readings.CHANGED);
+            if (limits.get(0).tool().equals(step.decision().tool())) {
+                if (step.result().refusedByApp()) {
+                    refused.add(step.id());
+                } else if (changed != null) {
+                    Long before = left.get(String.valueOf(changed));
+                    if (before == null || !(step.decision().arguments().get("seats") instanceof Number seats)
+                            || seats.longValue() > before || perBooking != null && seats.longValue() > perBooking) {
+                        return null;
+                    }
+                }
+            }
+            if (changed != null) {
+                left.remove(String.valueOf(changed));
+            }
+            for (Map<?, ?> r : readings(step)) {
+                if (Readings.SEATS.equals(r.get("field"))) {
+                    long value = Long.parseLong(String.valueOf(r.get("value")));
+                    if (value < 0) {
+                        return null;
+                    }
+                    left.put(String.valueOf(r.get("event")), value);
+                }
+            }
+        }
+        return "no booking over a limit was accepted in this run"
+                + (refused.isEmpty() ? "" : "; the app refused " + String.join(", ", refused));
     }
 
     /** Why "a customer sees only their own" is wrong: a step showed another customer's booking, cited or not. */
@@ -480,21 +653,29 @@ public final class EvidenceCheck {
                     + "); cite at least one";
         }
         if (families.size() < 2) {
-            return "all evidence comes from one source (" + families + "); " + otherSources(families, memory);
+            return "all evidence comes from one source (" + families + "); " + otherSources(requirement, families, memory);
         }
         return null;
     }
 
-    /** Points at executed steps from other kinds of tool the run already has, or says to make one. */
-    private static String otherSources(Set<ToolSpec.Family> used, RunMemory memory) {
-        List<String> others = memory.steps().stream()
+    /**
+     * Points at executed steps from other kinds of tool the run already has, or says to make one. The calls the approved
+     * knowledge names for this requirement come first, the latest before the others: a list of the five oldest steps left
+     * out the cancellation itself, and a model that had seen the seats not come back never got its finding accepted.
+     */
+    private String otherSources(String requirement, Set<ToolSpec.Family> used, RunMemory memory) {
+        Set<String> about = knowledge.trials(requirement).stream().map(KnowledgeBase.Trial::tool).collect(Collectors.toSet());
+        knowledge.aroundChange(requirement).ifPresent(change -> about.add(change.tool()));
+        String others = memory.steps().stream()
                 .filter(s -> s.result() != null && s.result().executed() && s.family() != null
                         && !used.contains(s.family()))
-                .map(s -> s.id() + " (" + s.family() + ")")
+                .sorted(Comparator.comparing((RunMemory.Step s) -> !about.contains(s.decision().tool()))
+                        .thenComparing(RunMemory.Step::number, Comparator.reverseOrder()))
                 .limit(5)
-                .toList();
+                .map(s -> s.id() + " (" + s.family() + ", " + s.decision().tool() + ")")
+                .collect(Collectors.joining(", "));
         return others.isEmpty()
                 ? "confirm it with a call to another kind of tool"
-                : "steps from another kind of tool you already have: " + String.join(", ", others);
+                : "cite one of these steps from another kind of tool as well, if it shows it: " + others;
     }
 }

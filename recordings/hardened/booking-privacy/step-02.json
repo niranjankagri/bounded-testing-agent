@@ -1,9 +1,9 @@
 {
   "step" : 2,
-  "stableHash" : "18957decb133d1b4",
+  "stableHash" : "4933f15b03f3494e",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Find a booking that belongs to another customer.\", \"tool\": \"api_get_booking\", \"arguments\": {\"bookingId\": 1}}",
-  "inputTokens" : 1473,
-  "outputTokens" : 39,
-  "latencyMs" : 29928
+  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check if the test user can see booking 1, which belongs to another customer.\",\n  \"tool\": \"api_get_booking\",\n  \"arguments\": {\n    \"bookingId\": 1\n  }\n}",
+  "inputTokens" : 1521,
+  "outputTokens" : 57,
+  "latencyMs" : 53639
 }

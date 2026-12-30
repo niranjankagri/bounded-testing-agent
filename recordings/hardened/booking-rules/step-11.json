@@ -1,9 +1,0 @@
-{
-  "step" : 11,
-  "stableHash" : "b8ee4bd3900c6094",
-  "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check if cancelling the booking returns the seats to the event.\", \"tool\": \"api_get_event\", \"arguments\": {\"eventId\": 3}}",
-  "inputTokens" : 2196,
-  "outputTokens" : 41,
-  "latencyMs" : 33071
-}

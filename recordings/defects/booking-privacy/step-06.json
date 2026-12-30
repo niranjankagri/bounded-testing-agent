@@ -1,0 +1,9 @@
+{
+  "step" : 6,
+  "stableHash" : "4933f15b03f3494e",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\"action\": \"REPORT_FINDING\", \"reason\": \"The test user can see bookings that belong to other customers, which breaks R5.\", \"finding\": {\"title\": \"Test user can see other customers' bookings\", \"requirement\": \"R5\", \"severity\": \"high\", \"description\": \"The test user can retrieve bookings that belong to other customers through the API. For example, booking 1 belongs to 'alice' and booking 2 belongs to 'bob', and the test user can see these bookings.\", \"evidence\": [\"step-2\", \"step-3\", \"step-1\"]}}",
+  "inputTokens" : 1798,
+  "outputTokens" : 128,
+  "latencyMs" : 113062
+}

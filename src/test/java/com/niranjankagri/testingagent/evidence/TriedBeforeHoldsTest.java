@@ -54,7 +54,7 @@ public class TriedBeforeHoldsTest {
         seats(3, 3);
         seats(2, 60);
         book(3, 4, false);
-        assertEquals(holds("R2"), NO_LIMIT_TRIAL);
+        assertEquals(holds("R2"), "not every part of it was tried: call api_book with 7 seats for event 2, which has 60 left");
 
         book(2, 7, false);
         assertNull(holds("R2"));
@@ -81,7 +81,7 @@ public class TriedBeforeHoldsTest {
         book(2, 7, false);
 
         assertEquals(holds("R2"), "not every part of it was tried: "
-                + "read the seats left of an event, then call api_book with more than that, but at most 6");
+                + "call api_book with 4 seats for event 3, which has 3 left");
     }
 
     @Test(description = "After a booking the seats left are unknown until they are read again")
@@ -108,9 +108,75 @@ public class TriedBeforeHoldsTest {
         assertNull(check.problem(new Decision.Finding("7 seats", "R2", "high", "seen", List.of("step-1", "step-4")), memory));
     }
 
-    @Test(description = "R5: both ways to another customer's booking")
+    @Test(description = "The recorded false finding of 29 Dec: both bookings over a limit refused, one within it accepted")
+    public void refusedBookingsDoNotBreakTheLimit() {
+        seats(3, 3);
+        seats(1, 38);
+        book(3, 4, false);
+        book(1, 7, false);
+        book(1, 5, true);
+        seats(1, 33);
+
+        assertEquals(broken("R2"), "no booking over a limit was accepted in this run; the app refused step-3, step-4");
+    }
+
+    @Test(description = "Nothing was booked at all: not proved either")
+    public void withoutABookingTheLimitIsNotBroken() {
+        seats(3, 3);
+        call("api_get_event", ToolSpec.Family.API, Map.of("eventId", 3), Map.of("status", 200));
+
+        assertEquals(broken("R2"), "no booking over a limit was accepted in this run");
+    }
+
+    @Test(description = "Accepted over the seats left, over 6, on a sold-out event, after an unread change, or a count below zero")
+    public void whatCanBreakTheLimitIsLeftToTheModel() {
+        seats(3, 3);
+        book(3, 4, true);
+        assertNull(broken("R2"), "over the seats left");
+
+        newRun();
+        seats(2, 60);
+        book(2, 7, true);
+        assertNull(broken("R2"), "over 6");
+
+        newRun();
+        seats(3, 0);
+        book(3, 1, true);
+        assertNull(broken("R2"), "sold out");
+
+        newRun();
+        seats(3, 3);
+        book(3, 2, true);
+        book(3, 2, true);
+        assertNull(broken("R2"), "seats left unknown");
+
+        newRun();
+        seats(3, -1);
+        book(3, 4, false);
+        assertNull(broken("R2"), "below zero");
+    }
+
+    @Test(description = "R4: the price the API returns has to be read from the API, the database is not enough")
+    public void thePriceOfTheApi() {
+        call("db_query", ToolSpec.Family.DATABASE, Map.of(), Map.of(Readings.KEY, List.of(Readings.of(1, Readings.PRICE, 5200))));
+        call("ui_view_events", ToolSpec.Family.UI, Map.of(), Map.of(Readings.KEY, List.of(Readings.of(1, Readings.PRICE, 5200))));
+        page(1);
+        assertEquals(holdsWith("R4", "step-1", "step-2"), "not every part of it was tried: call api_list_events");
+
+        call("api_list_events", ToolSpec.Family.API, Map.of(), Map.of(Readings.KEY, List.of(Readings.of(1, Readings.PRICE, 5400))));
+        assertEquals(holdsWith("R4", "step-1", "step-2").substring(0, 32), "your own readings contradict it:");
+    }
+
+    @Test(description = "R5: every booking of another customer by its id, and the user's own list")
     public void bothWaysToABooking() {
         seats(3, 3);
+        call("api_get_booking", ToolSpec.Family.API, Map.of("bookingId", 2), Map.of("status", 404));
+        assertEquals(holds("R5"), "not every part of it was tried: list the id and username of all bookings with one db_query "
+                + "without LIMIT, then call api_get_booking for every one of another customer; call api_my_bookings");
+
+        call("db_query", ToolSpec.Family.DATABASE, Map.of(), Map.of(Readings.LISTED, List.of("1", "2")));
+        assertEquals(holds("R5"), "not every part of it was tried: call api_get_booking for booking 1; call api_my_bookings");
+
         call("api_get_booking", ToolSpec.Family.API, Map.of("bookingId", 1), Map.of("status", 404));
         assertEquals(holds("R5"), "not every part of it was tried: call api_my_bookings");
 
@@ -144,6 +210,11 @@ public class TriedBeforeHoldsTest {
             IllegalStateException e = expectThrows(IllegalStateException.class, () -> KnowledgeBase.load(folder));
             assertEquals(e.getMessage().contains(wrong), true, e.getMessage());
         }
+    }
+
+    private String broken(String requirement) {
+        String api = memory.steps().stream().filter(s -> s.family() == ToolSpec.Family.API).findFirst().orElseThrow().id();
+        return check.problem(new Decision.Finding("Broken", requirement, "high", "seen", List.of("step-1", api)), memory);
     }
 
     private String holds(String requirement) {

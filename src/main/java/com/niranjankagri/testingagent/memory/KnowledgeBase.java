@@ -47,7 +47,7 @@ public final class KnowledgeBase {
     private static final Pattern LIMIT = Pattern.compile("^- (R\\d+): ([a-z ]+) at most (\\d{1,9})\\. (.+)$", Pattern.MULTILINE);
 
     /** A line of the section "Tried before it holds", for a tool that must have been called. */
-    private static final Pattern CALLED = Pattern.compile("^- (R\\d+): ([a-z_]+) called( for every event)?\\. (.+)$", Pattern.MULTILINE);
+    private static final Pattern CALLED = Pattern.compile("^- (R\\d+): ([a-z_]+) called( for every event| for every other customer's booking)?\\. (.+)$", Pattern.MULTILINE);
 
     /** A line of the same section, for a booking that must have been refused. */
     private static final Pattern REFUSED = Pattern.compile("^- (R\\d+): api_book refused over (?:the seats left|(\\d{1,3}) seats)\\. (.+)$",
@@ -58,10 +58,11 @@ public final class KnowledgeBase {
      *
      * @param tool       the call
      * @param everyEvent for a call: made once for each event the run knows
+     * @param everyOther for a call: made once for each booking of another customer, as the database lists them
      * @param refused    a booking that the app must have refused
      * @param overSeats  for a refused booking: the limit per booking it was over; {@code null} means over the seats left
      */
-    public record Trial(String tool, boolean everyEvent, boolean refused, Integer overSeats) {
+    public record Trial(String tool, boolean everyEvent, boolean everyOther, boolean refused, Integer overSeats) {
     }
 
     /**
@@ -208,11 +209,13 @@ public final class KnowledgeBase {
         for (String line : section(text, "## Tried before it holds").lines().filter(l -> l.startsWith("- ")).toList()) {
             Matcher called = CALLED.matcher(line);
             Matcher refused = REFUSED.matcher(line);
-            Trial trial = called.matches() ? new Trial(called.group(2), called.group(3) != null, false, null)
-                    : refused.matches() ? new Trial("api_book", false, true,
+            Trial trial = called.matches() ? new Trial(called.group(2), " for every event".equals(called.group(3)),
+                    called.group(3) != null && called.group(3).contains("other customer"), false, null)
+                    : refused.matches() ? new Trial("api_book", false, false, true,
                     refused.group(2) == null ? null : Integer.valueOf(refused.group(2))) : null;
             String id = trial == null ? null : called.matches() ? called.group(1) : refused.group(1);
-            if (trial == null || !requirements.containsKey(id) || !tools.contains(trial.tool())) {
+            if (trial == null || !requirements.containsKey(id) || !tools.contains(trial.tool())
+                    || trial.everyOther() && !trial.tool().equals("api_get_booking")) {
                 throw new IllegalStateException("requirements.md: \"" + line + "\" names no requirement or nothing to try");
             }
             trials.computeIfAbsent(id, k -> new ArrayList<>()).add(trial);

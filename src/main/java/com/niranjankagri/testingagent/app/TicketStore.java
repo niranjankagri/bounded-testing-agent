@@ -197,7 +197,9 @@ public final class TicketStore implements AutoCloseable {
         }
         Event event = event(eventId).orElseThrow(() -> new BookingException(404, "No event " + eventId));
         // The seeded defect: compares with the seats the event started with instead of the seats left
-        int available = defects.contains(Defect.OVERBOOKING) ? event.seatsTotal()
+        int available = defects.contains(Defect.OVERBOOKING) || defects.contains(Defect.OVERBOOKING_COUNT_STOPS_AT_ZERO)
+                ? event.seatsTotal()
+                : defects.contains(Defect.DOUBLE_THE_SEATS_LEFT_ACCEPTED) ? event.seatsLeft() * 2
                 : defects.contains(Defect.OVERBOOK_BY_ONE) ? event.seatsLeft() + 1
                 : defects.contains(Defect.SOLD_OUT_TAKES_ONE) && event.seatsLeft() == 0 ? 1 : event.seatsLeft();
         if (seats > available) {
@@ -205,8 +207,8 @@ public final class TicketStore implements AutoCloseable {
         }
         try {
             db.setAutoCommit(false);
-            try (PreparedStatement update = db.prepareStatement(
-                    "UPDATE events SET seats_left = seats_left - ? WHERE id = ?");
+            String left = defects.contains(Defect.OVERBOOKING_COUNT_STOPS_AT_ZERO) ? "MAX(0, seats_left - ?)" : "seats_left - ?";
+            try (PreparedStatement update = db.prepareStatement("UPDATE events SET seats_left = " + left + " WHERE id = ?");
                  PreparedStatement insert = db.prepareStatement(
                          "INSERT INTO bookings (username, event_id, seats) VALUES (?, ?, ?)",
                          Statement.RETURN_GENERATED_KEYS)) {
@@ -301,8 +303,9 @@ public final class TicketStore implements AutoCloseable {
                 seats.setInt(1, defects.contains(Defect.CANCEL_RETURNS_ONE_SEAT) ? 1
                         : defects.contains(Defect.CANCEL_RETURNS_EXTRA_SEAT) ? booking.seats() + 1
                         : defects.contains(Defect.CANCEL_LOSES_ONE_SEAT) ? booking.seats() - 1
+                        : defects.contains(Defect.CANCEL_RETURNS_HALF) ? booking.seats() / 2
                         : defects.contains(Defect.CANCEL_RETURNS_DOUBLE) ? booking.seats() * 2 : booking.seats());
-                seats.setLong(2, booking.eventId());
+                seats.setLong(2, defects.contains(Defect.CANCEL_RETURNS_TO_OTHER_EVENT) ? booking.eventId() % 3 + 1 : booking.eventId());
                 seats.executeUpdate();
             }
             return new Booking(booking.id(), username, booking.eventId(), booking.seats(), "CANCELLED");

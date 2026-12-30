@@ -26,8 +26,17 @@ public final class Readings {
     /** Key in {@link ToolResult#data()}: how many seats that call booked or cancelled, as the app answered. */
     public static final String CHANGED_SEATS = "changedSeats";
 
+    /** Key in {@link ToolResult#data()}: the id of the booking that call made or cancelled. */
+    public static final String CHANGED_BOOKING = "changedBooking";
+
     /** Key in {@link ToolResult#data()}: the ids of other customers' bookings that this call showed; absent for none. */
     public static final String OTHERS = "bookingsOfOthers";
+
+    /**
+     * Key in {@link ToolResult#data()}: the ids of every other customer's booking, when a query listed all of them;
+     * absent for a query that may have left some out.
+     */
+    public static final String LISTED = "listedBookingsOfOthers";
 
     public static final String PRICE = "price in cents";
     public static final String SEATS = "seats left";
@@ -45,6 +54,10 @@ public final class Readings {
     private static final Pattern PLAIN_READ = Pattern.compile("^select [a-z_*, ]+ from events(?: where id ?= ?([0-9]{1,9}))?"
             + "(?: order by [a-z_, ]+)?(?: limit [0-9]+)? ?;?$");
     private static final Pattern ALIAS = Pattern.compile("\\bas\\b");
+
+    /** Every booking, or every one of the others: no LIMIT and no other condition. */
+    private static final Pattern BOOKING_LIST = Pattern.compile("^select [a-z_*, ]+ from bookings"
+            + "( where username ?(?:!=|<>) ?'([a-z_]+)')?(?: order by [a-z_, ]+)? ?;?$");
 
     private Readings() {
     }
@@ -98,6 +111,28 @@ public final class Readings {
             add(readings, event, SEATS, row.get("seats_left"));
         }
         return readings;
+    }
+
+    /**
+     * The ids of the bookings that are not this user's, or {@code null} when it is not certain that the rows hold all of
+     * them: an incomplete list would let a run stop after the bookings it happened to see.
+     */
+    static List<String> allOthers(String sql, List<Map<String, Object>> rows, boolean truncated, String user) {
+        String s = sql.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        Matcher list = BOOKING_LIST.matcher(s);
+        if (truncated || !list.matches() || ALIAS.matcher(s).find() || list.group(1) != null && !user.equals(list.group(2))) {
+            return null;
+        }
+        List<String> others = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            if (row.get("id") == null || list.group(1) == null && row.get("username") == null) {
+                return null;
+            }
+            if (list.group(1) != null || !user.equals(row.get("username"))) {
+                others.add(String.valueOf(row.get("id")));
+            }
+        }
+        return others;
     }
 
     private static void add(List<Map<String, Object>> readings, Object event, String field, Object value) {

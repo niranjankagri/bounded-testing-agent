@@ -147,6 +147,7 @@ public final class TicketDeskTools {
         if (r.status() < 300 && r.body() != null && r.body().hasNonNull("eventId")) {
             data.put(Readings.CHANGED, r.body().get("eventId").asString());
             data.put(Readings.CHANGED_SEATS, r.body().path("seats").asInt());
+            data.put(Readings.CHANGED_BOOKING, r.body().path("id").asString());
         }
         return http(request, r, data);
     }
@@ -211,9 +212,16 @@ public final class TicketDeskTools {
 
     private ToolResult query(String sql) {
         ReadOnlyDatabase.QueryResult result = db.query(sql);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("sql", sql);
+        data.put("rows", result.rows());
+        data.put(Readings.KEY, Readings.ofQuery(sql, result.rows()));
+        List<String> others = Readings.allOthers(sql, result.rows(), result.truncated(), Accounts.QA_AGENT.username());
+        if (others != null) {
+            data.put(Readings.LISTED, others);
+        }
         return ToolResult.executed("SQL " + sql + " -> " + JSON.writeValueAsString(result.rows())
-                        + (result.truncated() ? " (truncated)" : ""),
-                Map.of("sql", sql, "rows", result.rows(), Readings.KEY, Readings.ofQuery(sql, result.rows())));
+                + (result.truncated() ? " (truncated)" : ""), data);
     }
 
     private ToolResult runTests(String group) {

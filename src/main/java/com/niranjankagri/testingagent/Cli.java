@@ -29,7 +29,7 @@ import java.util.stream.Stream;
 /**
  * Command line ({@code agent.cmd} / {@code agent.sh}):
  * <pre>
- *   run [goal|all] [--build defects|hardened|both|new|third|fourth|fifth|<one build>] [--model replay|ollama|record] [--channel mcp|local]
+ *   run [goal|all] [--build defects|hardened|both|new|third|fourth|fifth|sixth|seventh|<one build>] [--model replay|ollama|record] [--channel mcp|local]
  *   approvals &lt;run folder&gt;
  *   approve &lt;run folder&gt; &lt;id&gt; --by &lt;name&gt;
  *   reject &lt;run folder&gt; &lt;id&gt; --by &lt;name&gt; [--reason &lt;text&gt;]
@@ -89,6 +89,8 @@ public final class Cli {
             case "third" -> List.of(AgentRunner.Build.NEW_C, AgentRunner.Build.NEW_D);
             case "fourth" -> List.of(AgentRunner.Build.NEW_E, AgentRunner.Build.NEW_F);
             case "fifth" -> List.of(AgentRunner.Build.NEW_G, AgentRunner.Build.NEW_H);
+            case "sixth" -> List.of(AgentRunner.Build.NEW_I, AgentRunner.Build.NEW_J);
+            case "seventh" -> List.of(AgentRunner.Build.NEW_K, AgentRunner.Build.NEW_L);
             default -> List.of(AgentRunner.Build.valueOf(buildArg.toUpperCase(Locale.ROOT)));
         };
 
@@ -177,7 +179,7 @@ public final class Cli {
     private static void help() {
         System.out.println("""
                 Bounded testing agent
-                  run [goal|all] [--build defects|hardened|both|new|third|fourth|fifth|<one build>] [--model replay|ollama|record] [--channel mcp|local]
+                  run [goal|all] [--build defects|hardened|both|new|third|fourth|fifth|sixth|seventh|<one build>] [--model replay|ollama|record] [--channel mcp|local]
                   approvals <run folder>
                   approve <run folder> <id> --by <name>
                   reject <run folder> <id> --by <name> [--reason <text>]

@@ -72,6 +72,7 @@ public class EvidenceCheckTest {
         String why = problem("R4", "step-1", "step-2");
         assertTrue(why.contains("one source"), why);
         step(ToolSpec.Family.UI, "ui_view_events");
+        step(ToolSpec.Family.API, "api_list_events");
         assertNull(problem("R4", "step-1", "step-3"));
     }
 

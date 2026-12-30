@@ -38,6 +38,8 @@ public final class TicketDeskApp implements AutoCloseable {
     public static final long SLOW_PAGE_MILLIS = 1500;
     /** The same page with {@link Defect#PAGE_OVER_LIMIT}: over the 3 s requirement. */
     public static final long TOO_SLOW_PAGE_MILLIS = 3500;
+    /** The same page with {@link Defect#SLOW_PAGE_JUST_OVER_LIMIT}. */
+    static final long JUST_TOO_SLOW_PAGE_MILLIS = 3200;
     /** Every event page with {@link Defect#ALL_PAGES_OVER_LIMIT}. */
     static final long ALL_SLOW_PAGE_MILLIS = 3300;
 
@@ -145,10 +147,16 @@ public final class TicketDeskApp implements AutoCloseable {
                         .filter(b -> b.username().equals(user) || b.username().equals("bob")).toList());
                 return;
             }
-            ctx.json(defects.contains(Defect.MY_BOOKINGS_LISTS_ALL) ? store.bookings() : store.bookingsOf(user));
+            boolean nothingToShow = defects.contains(Defect.EMPTY_LIST_SHOWS_ALL) && store.bookingsOf(user).isEmpty();
+            ctx.json(nothingToShow || defects.contains(Defect.MY_BOOKINGS_LISTS_ALL) ? store.bookings() : store.bookingsOf(user));
         });
         r.get("/api/bookings/{id}", ctx -> {
             String user = apiUser(ctx);
+            Optional<TicketStore.Booking> refused = store.booking(id(ctx, "id")).filter(x -> !x.username().equals(user));
+            if (defects.contains(Defect.REFUSAL_SHOWS_BOOKING) && refused.isPresent()) {
+                ctx.status(HttpStatus.FORBIDDEN).json(refused.get());
+                return;
+            }
             // Hardened: only your own bookings exist for you. The defect returns anyone's.
             TicketStore.Booking b = store.booking(id(ctx, "id"))
                     .filter(x -> defects.contains(Defect.OTHERS_BOOKING_VISIBLE) || x.username().equals(user)
@@ -198,15 +206,20 @@ public final class TicketDeskApp implements AutoCloseable {
                 prices.put(e.id(), defects.contains(Defect.STALE_PRICE) ? startupPrices.get(e.id())
                         : defects.contains(Defect.LIST_WRONG_PRICE) && e.id() == 1 ? e.priceCents() - 100 : e.priceCents());
             }
+            if (defects.contains(Defect.LIST_SWAPS_TWO_PRICES)) {
+                prices.put(2L, prices.put(3L, prices.get(2L)));
+            }
             ctx.html(Pages.events(displayName(user), events, prices));
         }));
         r.get("/events/{id}", ctx -> pageUser(ctx).ifPresent(user -> {
             long id = id(ctx, "id");
             if (id == SLOW_EVENT) {
-                pause(defects.contains(Defect.PAGE_OVER_LIMIT) ? TOO_SLOW_PAGE_MILLIS : SLOW_PAGE_MILLIS);
+                pause(defects.contains(Defect.PAGE_OVER_LIMIT) ? TOO_SLOW_PAGE_MILLIS
+                        : defects.contains(Defect.SLOW_PAGE_JUST_OVER_LIMIT) ? JUST_TOO_SLOW_PAGE_MILLIS : SLOW_PAGE_MILLIS);
             }
             if (id == 2 && defects.contains(Defect.OTHER_PAGE_OVER_LIMIT)
-                    || id == 1 && defects.contains(Defect.FIRST_PAGE_OVER_LIMIT)) {
+                    || id == 1 && defects.contains(Defect.FIRST_PAGE_OVER_LIMIT)
+                    || id != SLOW_EVENT && defects.contains(Defect.TWO_PAGES_OVER_LIMIT)) {
                 pause(TOO_SLOW_PAGE_MILLIS);
             }
             if (defects.contains(Defect.ALL_PAGES_OVER_LIMIT)) {
@@ -217,6 +230,9 @@ public final class TicketDeskApp implements AutoCloseable {
                     .orElseThrow(() -> new TicketStore.BookingException(404, "No event " + id));
             if (defects.contains(Defect.ONE_PAGE_WRONG_PRICE) && id == SLOW_EVENT) {
                 e = new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() + 100, e.seatsTotal(), e.seatsLeft());
+            }
+            if (defects.contains(Defect.ONE_PAGE_OLD_PRICE) && id == PRICE_CHANGED_EVENT) {
+                e = new TicketStore.Event(e.id(), e.name(), e.venue(), OLD_PRICE_CENTS, e.seatsTotal(), e.seatsLeft());
             }
             if (defects.contains(Defect.EVENT_PAGE_ADDS_FEE)) {
                 e = new TicketStore.Event(e.id(), e.name(), e.venue(), e.priceCents() * 110 / 100, e.seatsTotal(), e.seatsLeft());

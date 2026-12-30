@@ -45,6 +45,12 @@ public final class ContextBuilder {
             Steps you can cite, at least one of each kind: %3$s
             Give your decision as JSON.""";
 
+    /** Heading of the list of what is still open, and the line for a requirement with nothing left to try. */
+    private static final String STILL_TO_TRY = "\n# Still to try\n"
+            + "Before a requirement can be settled. If your steps already show that it is broken, report that now instead.\n";
+    private static final String ALL_TRIED = "everything was tried. Compare what your steps returned with the requirement and report it now: "
+            + "REPORT_FINDING if one of them breaks it, REPORT_CHECKED if it holds.";
+
     /** Sorted keys: a second guarantee, next to the ordered schemas, that the prompt text is the same in every JVM. */
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(tools.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
@@ -55,6 +61,7 @@ public final class ContextBuilder {
     private final String stableHash;
     private final List<String> goalRequirements;
     private final KnowledgeBase knowledge;
+    private final EvidenceCheck evidence;
     private final int maxSteps;
     private final Set<String> writingTools;
 
@@ -62,6 +69,7 @@ public final class ContextBuilder {
         this.systemPrompt = resource("/prompts/agent-system.md");
         this.goalRequirements = List.copyOf(goal.requirements());
         this.knowledge = knowledge;
+        this.evidence = new EvidenceCheck(knowledge, goal.requirements());
         this.maxSteps = goal.budget().maxSteps();
         this.writingTools = tools.stream().filter(ToolSpec::writes).map(ToolSpec::name).collect(Collectors.toSet());
         StringBuilder s = new StringBuilder();
@@ -86,7 +94,7 @@ public final class ContextBuilder {
         this.stablePart = s.toString();
         // The answer format is part of what the model is given: a recording made for another format is stale too
         this.stableHash = sha256(systemPrompt + "\n" + stablePart + "\n"
-                + new JsonMapper().writeValueAsString(Decision.SCHEMA) + "\n" + JUDGEMENT + "\n"
+                + new JsonMapper().writeValueAsString(Decision.SCHEMA) + "\n" + JUDGEMENT + "\n" + STILL_TO_TRY + ALL_TRIED + "\n"
                 + new JsonMapper().writeValueAsString(Decision.judgementSchema("R", Map.of("KIND", List.of("step"))))).substring(0, 16);
     }
 
@@ -173,6 +181,13 @@ public final class ContextBuilder {
         List<String> open = goalRequirements.stream().filter(r -> !memory.covered().contains(r)).toList();
         s.append("\nStill to settle (broken or holding): ").append(open.isEmpty() ? "none" : String.join(", ", open))
                 .append(".\n");
+        if (!open.isEmpty()) {
+            s.append(STILL_TO_TRY);
+            for (String id : open) {
+                List<String> toTry = evidence.stillToTry(id, memory);
+                s.append("- ").append(id).append(": ").append(toTry.isEmpty() ? ALL_TRIED : String.join("; ", toTry)).append('\n');
+            }
+        }
         if (!memory.rejected().isEmpty()) {
             s.append("\n# Findings turned down (gather what is missing or drop them)\n");
             memory.rejected().forEach(r -> s.append("- ").append(r).append('\n'));

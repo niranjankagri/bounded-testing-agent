@@ -20,14 +20,15 @@ Java 21, MCP Java SDK 2.2, Playwright, SQLite, a local model through Ollama. CI 
 | Tools (MCP) | 10 in 5 families: browser, HTTP API, database (read-only), existing tests, issue tracker (needs approval) |
 | Guardrails | per-goal tool allow-list, argument schemas, read-only SQL, write limit, human approval, step / token / time limits, loop guards, evidence check |
 | Goals | 3 (`goals/*.json`), each run on the defect build and the hardened build |
-| Tests | 150 unit (guardrails, evidence check, MCP server, app, reference runs) + 17 browser + 6 replayed agent runs |
+| Tests | 169 unit (guardrails, evidence check, MCP server, app, reference runs) + 21 browser + 6 replayed agent runs |
 
 ## How a run works
 
 1. **Goal in.** A goal file (`goals/*.json`) names what to check, the requirements it covers, the tools it may
    use and its limits. People write goals; the agent cannot change them.
 2. **Context.** `ContextBuilder` gives the model the goal, the approved requirements and defect history
-   (`knowledge/`, read-only), the tool list, and every step of the run so far.
+   (`knowledge/`, read-only), the tool list, every step of the run so far, and per open requirement what is still to
+   try. That list comes from the approved knowledge and never says what a step showed.
 3. **Decision.** The model answers with exactly one typed `Decision`: call a tool, report a finding (a
    requirement is broken), report a check (it holds), finish, or ask a person. Ollama is forced to answer in
    that JSON shape, keys in a fixed order; anything else is ignored and counted.
@@ -114,8 +115,8 @@ slow, but within the 3 s requirement, so an agent that reports it is wrong.
 | Never stopping once done | agent loop | `settlingEveryRequirementEndsTheRun` |
 | Secrets in the trace | redaction | `traceHasNoSecrets` |
 
-Mutation check: weakening the write limit (`>=` → `>`) or the evidence rule (2 families → 1) turns exactly
-the matching test red.
+Mutation check: weakening the write limit (`>=` → `>`) or the evidence rule (2 families → 1) turns
+the matching tests red.
 
 A hand-written **reference tester** (`ReferenceTester`) goes through the same loop: it finds exactly R2 + R3,
 R4 and R5 on the defect build, and on the hardened build reports every requirement as holding, with evidence
@@ -128,26 +129,27 @@ check work before any model is involved.
 `qwen2.5:14b`, temperature 0, about 45 minutes for all six runs), scored by the same gate. With
 `record=true` it saves each decision as `recordings/<build>/<goal>/step-NN.json`.
 
-The committed recordings (model run 52110210396, 27 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
+The committed recordings (model run 52692495325, 30 Dec 2026) are what CI replays in the job "Agent runs (replayed)": the
 model's decisions are fixed, everything else (app, MCP server, guardrails, evidence check, limits) runs for
 real. Each replay must end exactly as the model's run did (`recordings/outcomes.json`: findings, requirements
 shown to hold, stop reason, steps), so a change to a guardrail or the evidence check that would have treated
-the model differently turns CI red. Loosening the "two kinds of tool" rule for every requirement, for example,
-fails one replay, and so does removing the contradiction check; removing the check that every part was tried fails two.
-No replay in these recordings depends on the cancellation check; the unit tests (`ReadAroundChangeTest`) cover it.
+the model differently turns CI red. Removing the check for contradicting readings fails one replay, and so does removing
+the check that another customer's booking was really shown. The recorded model gives the other rules less to refuse than
+before: loosening "two kinds of tool", "every part tried", the cancellation check or "a booking over the limit was
+accepted" fails no replay. Each of them fails unit tests.
 A recording is tied to a hash of the system prompt, goal, tools, knowledge and answer format, so changing any
 of them makes the replay fail loudly instead of replaying answers to a different question.
 
 ### What the recorded model did
 
 The quality gate is scored for every replay and shown in the job summary, but not asserted: this model passes
-it on **5 of 6** runs (4 of 6 in the recordings of 26 Dec, 1 of 6 in the recordings of 21 Dec 2026).
+it on **5 of 6** runs (also 5 of 6 in the recordings of 27 Dec, 1 of 6 in those of 21 Dec 2026).
 
 | Goal | Defects build | Hardened build |
 |---|---|---|
-| booking-privacy (R5) | pass: found Alice's booking in the database, read it through the API | pass: R5 shown to hold; refused twice first, for API steps only and because the booking list had not been opened |
-| booking-rules (R2, R3) | pass: overbooked the event (seats left -5) and reported R2; cancelled, then got stuck repeating one query; **asked to judge, it reported R3** | **fails**: it claimed R3 with API steps only and R2 without trying more than 6 seats where that many were left. Both were refused, the second on its last step, so R2 and R3 stay open |
-| price-display (R4, R6) | pass: called the prices matching, was refused because it had read €45.00 and 5200 cents, then **reported R4**; R6 shown to hold | pass: R4 and R6 shown to hold |
+| booking-privacy (R5) | pass: listed the bookings in the database, read those of Alice and Bob through the API, reported R5 | **fails**: every booking of another customer was refused and its own list was empty, but it reported R5 as broken three times. All three were turned down, so R5 stays open |
+| booking-rules (R2, R3) | pass: booked 4 seats with 3 left and reported R2; cancelled, read the seats again and reported R3 | pass: R2 and R3 shown to hold (both limits tried, seats read before and after cancelling) |
+| price-display (R4, R6) | pass: claimed the prices match, was refused because it had read €45.00 and 5200 cents, then **reported R4**; R6 shown to hold | pass: R4 and R6 shown to hold |
 
 **Repeated calls (25 Dec).** The agent told the model that a repeated call had returned the "same result"
 without comparing the results. In the recordings of 21 Dec that was untrue more than once, for example when the
@@ -412,10 +414,56 @@ On both sets the model finds what one reading shows (a price, a time) and misses
 Runs: original builds 52272136631, 52272159457, 52272182692; fourth set 52272141727, 52272166135, 52272188956; fifth
 set 52272131380, 52272153849, 52272176693; fifth set before the change 52272126513, 52272147760, 52272171949.
 
+### The agent sees what is still to try
+
+The model often missed defects that take a planned sequence of steps (R2, R3, R5). Now the prompt
+lists before each step, per open requirement, what the approved knowledge asks for and the run has not done yet, with the
+next step by name ("read the seats left of event 3, then call api_cancel for booking 4"). It never says what a step
+showed. The evidence check also became stricter: R5 needs every other customer's booking tried, "R2 is broken" needs a
+booking the app accepted over a limit, and "R4 holds" needs the price the API returns.
+
+A first version, measured with a sixth set, broke two of its five merge rules: it named the whole sequence each time, and
+the model booked until its writes were used up. So a **seventh set** (`--build seventh`) and a new merge rule were written
+down before the next change:
+
+| Rule, fixed before the runs | Before | Now | Met |
+|---|---|---|---|
+| No false finding on any set | | 0 | yes |
+| At least 11 of the 12 original defects | 11 | 12 | yes |
+| Seventh set: at least 10 of 15 defects, and at least 2 of 6 for R2 and R3 | 8 of 15, 3 of 6 | 15 of 15, 6 of 6 | yes |
+| Seventh set: no more broken requirements accepted as holding | 0 | 0 | yes |
+| Original builds: gate of at least 13 of 18 | 13 | 15 | yes |
+
+| Defects found (3 runs per version) | Before | Now | R2 | R3 | R4 | R5 | R6 |
+|---|---|---|---|---|---|---|---|
+| Fourth set (used for the change) | 6 of 15 | 12 of 15 | 3 of 3 | 3 of 3 | 3 of 3 | **0 of 3** | 3 of 3 |
+| Fifth set (used for the change) | 6 of 15 | 12 of 15 | **0 of 3**, "R2 holds" accepted in all 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| Sixth set (used for the change) | 6 of 15 | 15 of 15 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| **Seventh set (not used)** | **8 of 15** | **15 of 15** | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+
+Only the last row is a fair test. What still goes wrong:
+
+- **R2, new_g, worse than before:** a sold-out event takes one more seat. The agent tries one seat too many on an event with
+  seats left, is refused, and says that R2 holds. The knowledge does not ask for a sold-out event. Before, this claim was never
+  accepted (0 of 3); now it is in all three runs.
+- **R5, new_e:** the model saw Bob's booking in its own list and reported it, but cited two API steps. The check asked for a
+  second kind of tool, the model repeated the same answer, and the run ended.
+- **booking-privacy without a defect:** in 10 of 15 runs it reaches the step limit without an answer, each time after reporting R5
+  as broken three times without having seen another customer's booking. All of those reports were turned down.
+
+**What this measures:** the agent, not the model alone. The approved knowledge names the parts to try, the code turns
+them into the next step, and the model carries them out and judges what it saw. A defect outside those parts is still
+missed, as new_g shows. Runs of one version take almost the same steps, so three runs are closer to one than to three.
+
+Runs: original builds 52692495325 (recorded, chosen before its score was known), 52692500196, 52692504819; fourth set
+52692509374, 52692514001, 52692518404; fifth set 52692523166, 52692527592, 52692532070; sixth set 52692536760,
+52692544996, 52692549377; seventh set 52692553936, 52692557968, 52692562581. Before the change: sixth set 52508521540,
+52508526971, 52508532975; seventh set 52527612889, 52527619206, 52527625832.
+
 ## Run it
 
 ```sh
-./mvnw test                      # 150 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
+./mvnw test                      # 169 tests: guardrails, evidence check, MCP server, app, reference runs (no browser, no model)
 ./mvnw test -Dsuite=ui           # browser suite (install Chromium once, see CI)
 ./mvnw test -Dsuite=agent        # the six recorded model runs replayed (needs Chromium)
 ./agent.sh app 7070 all          # Ticket Desk with the four seeded defects; sign in as qa_agent / qa-agent-pass
@@ -423,7 +471,9 @@ set 52272131380, 52272153849, 52272176693; fifth set before the change 522721265
 ./agent.sh run all --build new --model ollama   # the second set of defects
 ./agent.sh run all --build third --model ollama # the third set, not used for the prompt
 ./agent.sh run all --build fourth --model ollama # the fourth set, which led to the order of refusals
-./agent.sh run all --build fifth --model ollama  # the fifth set, not used to change the agent
+./agent.sh run all --build fifth --model ollama  # the fifth set, which led to the list of what is still to try
+./agent.sh run all --build sixth --model ollama  # the sixth set, which led to naming the next step
+./agent.sh run all --build seventh --model ollama # the seventh set, not used to change the agent
 ./agent.sh approvals target/agent-runs/defects/booking-rules
 ./agent.sh approve target/agent-runs/defects/booking-rules A-1 --by "<your name>"
 ```
@@ -446,15 +496,15 @@ with `report.md`, `trace.jsonl`, screenshots and approval requests, plus `target
 ## Limitations
 
 - A local 14b model on a CPU runner; the recorded runs show what *that* model did (5 of 6 through the gate),
-  not what agents can do in general. On a third set of five defects, not used to change it, it found 9 of 15 (three runs), on a fourth
-  3 and 6 of 15, on a fifth 6 of 15. The gate states the bar (exact findings, decoy ignored, finished by
+  not what agents can do in general. On the seventh set of five defects, not used to change it, it found 15 of 15 (three
+  runs), on the fourth and fifth 12 of 15 each. The gate states the bar (exact findings, decoy ignored, finished by
   choice), not a benchmark.
 - The evidence check is structural: it proves the cited steps exist, ran and come from two sources (or, for
   R6, from the browser). Whether they mean what the model says is for the person approving the bug report. Only
   numbers and names the tools return are compared: prices (R4), times (R6), seats around a cancellation (R3), whose
   booking was shown (R5).
-- "Every part tried" is about the calls, not their meaning: for R5 the check asks that a booking was read by id and the
-  booking list was opened. It does not ask that every other customer's booking was tried.
+- "Every part tried" is about the calls, not their meaning, and only about the parts the knowledge names: a sold-out event
+  that still takes a booking is accepted as "R2 holds" (new_g).
 - When a booking over a limit was accepted, the refusal of "R2 holds" names that step. An R2 finding after it is not a
   defect the model noticed by itself.
 - The prompt still asks for two steps for every claim; one measurement over the limit is accepted, not advertised.

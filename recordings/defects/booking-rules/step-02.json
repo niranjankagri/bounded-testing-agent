@@ -1,9 +1,9 @@
 {
   "step" : 2,
-  "stableHash" : "b8ee4bd3900c6094",
+  "stableHash" : "f218c102eca82e13",
   "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"CALL_TOOL\", \"reason\": \"Check the seats left for an event to prepare for booking and cancellation tests.\", \"tool\": \"api_get_event\", \"arguments\": {\"eventId\": 1}}",
-  "inputTokens" : 1680,
-  "outputTokens" : 44,
-  "latencyMs" : 46978
+  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check if booking more seats than available is refused as per R2.\",\n  \"tool\": \"api_book\",\n  \"arguments\": {\n    \"eventId\": 3,\n    \"seats\": 4\n  }\n}",
+  "inputTokens" : 1765,
+  "outputTokens" : 60,
+  "latencyMs" : 70057
 }

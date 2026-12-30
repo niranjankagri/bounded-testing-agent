@@ -1,0 +1,9 @@
+{
+  "step" : 5,
+  "stableHash" : "4933f15b03f3494e",
+  "model" : "qwen2.5:14b",
+  "raw" : "{\n  \"action\": \"CALL_TOOL\",\n  \"reason\": \"Check the test user's bookings to see if they include other customers' bookings.\",\n  \"tool\": \"api_my_bookings\",\n  \"arguments\": {}\n}",
+  "inputTokens" : 1656,
+  "outputTokens" : 47,
+  "latencyMs" : 45054
+}

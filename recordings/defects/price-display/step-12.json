@@ -1,9 +1,0 @@
-{
-  "step" : 12,
-  "stableHash" : "d0369383ce39af66",
-  "model" : "qwen2.5:14b",
-  "raw" : "{\"action\": \"REPORT_CHECKED\", \"reason\": \"R6 holds based on UI steps showing load times within 3 seconds\", \"check\": {\"requirement\": \"R6\", \"description\": \"All pages loaded within 3 seconds as observed in steps 3, 4, 5, and 10\", \"evidence\": [\"step-3\", \"step-4\", \"step-5\", \"step-10\"]}}",
-  "inputTokens" : 2451,
-  "outputTokens" : 94,
-  "latencyMs" : 89357
-}

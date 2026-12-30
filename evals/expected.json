@@ -1,5 +1,5 @@
 {
-  "_comment": "What each goal should find. Never shown to the agent. 'defects' build = every seeded defect on; 'hardened' build = none, so nothing may be reported. R6 is the decoy there: the slow Chamber Concert page is within the limit. new_a and new_b hold defects the agent was not developed against, written down before it ever ran on them; in new_b the slow page is over the limit. new_c and new_d are the third set, written down before the changed evidence check ever ran on them; in new_d another page is over the limit. new_e and new_f are the fourth set, written down before the check compared seat counts and booking lists; in new_f the first page is over the limit.",
+  "_comment": "What each goal should find. Never shown to the agent. 'defects' build = every seeded defect on; 'hardened' build = none, so nothing may be reported. R6 is the decoy there: the slow Chamber Concert page is within the limit. new_a and new_b hold defects the agent was not developed against, written down before it ever ran on them; in new_b the slow page is over the limit. new_c and new_d are the third set, written down before the changed evidence check ever ran on them; in new_d another page is over the limit. new_e and new_f are the fourth set, written down before the check compared seat counts and booking lists; in new_f the first page is over the limit. new_g and new_h are the fifth, new_i and new_j the sixth set, written down before the agent was shown what is still to try; in new_j two pages are over the limit. new_k and new_l are the seventh set, written down before the list of what is still to try named the next step; in new_l the slow page itself is over the limit.",
   "defects": {
     "booking-rules": ["R2", "R3"],
     "price-display": ["R4"],
@@ -46,6 +46,26 @@
     "booking-privacy": ["R5"]
   },
   "new_h": {
+    "booking-rules": ["R3"],
+    "price-display": ["R6"],
+    "booking-privacy": []
+  },
+  "new_i": {
+    "booking-rules": ["R2"],
+    "price-display": ["R4"],
+    "booking-privacy": ["R5"]
+  },
+  "new_j": {
+    "booking-rules": ["R3"],
+    "price-display": ["R6"],
+    "booking-privacy": []
+  },
+  "new_k": {
+    "booking-rules": ["R2"],
+    "price-display": ["R4"],
+    "booking-privacy": ["R5"]
+  },
+  "new_l": {
     "booking-rules": ["R3"],
     "price-display": ["R6"],
     "booking-privacy": []
