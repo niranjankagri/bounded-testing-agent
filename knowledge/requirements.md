@@ -35,10 +35,12 @@ that it is broken, so such a claim needs only that step.
 ## Tried before it holds
 
 A claim that one of these requirements holds is turned down until the run has tried this. A refused booking counts only
-when no other rule could have refused it, so the seats left must have been read since the last change.
+when no other rule could have refused it, so the seats left must have been read since the last change. A claim that a
+booking limit is broken is turned down while every booking the app accepted was within it.
 
 - R2: api_book refused over the seats left. At most 6 seats, or the limit per booking could be the reason.
 - R2: api_book refused over 6 seats. For an event with at least that many left, or the seats left could be the reason.
+- R4: api_list_events called. The pages must show the price the API returns, which can differ from the database.
 - R4: ui_view_events called. The events page shows a price for every event.
 - R4: ui_view_event called for every event. Each event page shows the price again.
 - R5: api_get_booking called for every other customer's booking. One way to such a booking is its id; the database lists them.

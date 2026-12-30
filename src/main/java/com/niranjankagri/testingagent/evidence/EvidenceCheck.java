@@ -52,10 +52,12 @@ import java.util.stream.Stream;
  *       read 3 and still reported that they had not come back;</li>
  *   <li>a claim about others' bookings (R5) must fit what the API showed: a model listed another customer's booking
  *       and still called the requirement met.</li>
+ *   <li>a claim that a booking limit (R2) is broken needs a booking that was accepted over it: on 29 Dec 2026 a model saw
+ *       both bookings refused, compared the two error messages and reported the requirement as broken.</li>
  * </ol>
  * When a claim that a requirement <em>holds</em> is wrong and badly cited, the refusal names what is wrong. It used to
  * ask for a second kind of tool first; a model then cited one, or ran out of steps, and never looked at the numbers.
- * The fifth rule and the last two find the difference in code, so a defect reported after such a refusal is not one the
+ * The fifth rule and the last three find the difference in code, so a defect reported after such a refusal is not one the
  * model noticed by itself. The sixth only asks for the readings; it does not compare them. Beyond that, this cannot
  * check whether the observations mean what the model says they mean: that is what the person approving the bug report is for, and what the scorecard measures against expected results.
  */
@@ -88,6 +90,9 @@ public final class EvidenceCheck {
         }
         if (problem == null) {
             problem = neverShown(finding.requirement(), memory);
+        }
+        if (problem == null) {
+            problem = noneOverLimit(finding.requirement(), memory);
         }
         return problem != null ? problem : withinLimit(finding.requirement(), memory);
     }
@@ -473,6 +478,52 @@ public final class EvidenceCheck {
         Set<String> tools = knowledge.neverShown(requirement);
         return tools.isEmpty() || shown(requirement, memory) != null ? null
                 : "no " + String.join(" or ", tools) + " answer in this run shows another customer's booking";
+    }
+
+    /**
+     * Why "too many seats can be booked" is not proved: every booking this run got was within the limits. {@code null} when
+     * one was over a limit, when a count went below zero, and when the seats left before a booking are not known: then
+     * the run may have seen something this check cannot judge.
+     */
+    private String noneOverLimit(String requirement, RunMemory memory) {
+        List<KnowledgeBase.Trial> limits = knowledge.trials(requirement).stream().filter(KnowledgeBase.Trial::refused).toList();
+        if (limits.isEmpty()) {
+            return null;
+        }
+        Integer perBooking = perBookingLimit();
+        Map<String, Long> left = new HashMap<>();
+        List<String> refused = new ArrayList<>();
+        for (RunMemory.Step step : memory.steps()) {
+            if (step.result() == null || !step.result().executed()) {
+                continue;
+            }
+            Object changed = step.result().data().get(Readings.CHANGED);
+            if (limits.get(0).tool().equals(step.decision().tool())) {
+                if (step.result().refusedByApp()) {
+                    refused.add(step.id());
+                } else if (changed != null) {
+                    Long before = left.get(String.valueOf(changed));
+                    if (before == null || !(step.decision().arguments().get("seats") instanceof Number seats)
+                            || seats.longValue() > before || perBooking != null && seats.longValue() > perBooking) {
+                        return null;
+                    }
+                }
+            }
+            if (changed != null) {
+                left.remove(String.valueOf(changed));
+            }
+            for (Map<?, ?> r : readings(step)) {
+                if (Readings.SEATS.equals(r.get("field"))) {
+                    long value = Long.parseLong(String.valueOf(r.get("value")));
+                    if (value < 0) {
+                        return null;
+                    }
+                    left.put(String.valueOf(r.get("event")), value);
+                }
+            }
+        }
+        return "no booking over a limit was accepted in this run"
+                + (refused.isEmpty() ? "" : "; the app refused " + String.join(", ", refused));
     }
 
     /** Why "a customer sees only their own" is wrong: a step showed another customer's booking, cited or not. */
