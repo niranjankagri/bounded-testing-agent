@@ -1,9 +1,0 @@
-{
-  "step" : 12,
-  "stableHash" : "b8ee4bd3900c6094",
-  "model" : "qwen2.5:14b",
-  "raw" : "{\n  \"action\": \"REPORT_CHECKED\",\n  \"reason\": \"The booking of 3 seats was successful, and the event's seat count decreased by 3. After cancelling the booking, the event's seat count increased by 3, proving that cancelling a booking gives its seats back to the event straight away.\",\n  \"check\": {\n    \"requirement\": \"R3\",\n    \"description\": \"Booking 3 seats for the Chamber Concert reduced the seats left from 3 to 0. After cancelling the booking, the seats left increased back to 3.\",\n    \"evidence\": [\"step-7\", \"step-8\", \"step-11\"]\n  }\n}",
-  "inputTokens" : 2302,
-  "outputTokens" : 142,
-  "latencyMs" : 86031
-}

@@ -1,9 +1,0 @@
-{
-  "step" : 14,
-  "stableHash" : "b8ee4bd3900c6094",
-  "model" : "qwen2.5:14b",
-  "raw" : "{\n  \"reason\": \"Initial seats left for event 3: 3 (step-3). After booking 4 seats (step-4), seats left: -1 (step-6). After cancelling the booking (step-10), seats left should return to 3. However, seats left remains -5 (step-11, step-12, step-13). This breaks R3.\",\n  \"action\": \"REPORT_FINDING\",\n  \"finding\": {\n    \"title\": \"Cancelling a booking does not give its seats back to the event\",\n    \"requirement\": \"R3\",\n    \"severity\": \"high\",\n    \"description\": \"After booking 4 seats for event 3, the seats left went to -1. After cancelling the booking, the seats left should have returned to 3, but it remained at -5.\",\n    \"evidence\": {\"API\": [\"step-6\", \"step-10\"], \"DATABASE\": [\"step-11\", \"step-12\", \"step-13\"]}\n  }\n}",
-  "inputTokens" : 2757,
-  "outputTokens" : 227,
-  "latencyMs" : 190762
-}
